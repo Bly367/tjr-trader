@@ -120,7 +120,7 @@ export default function SettingsPage() {
           auto_dry_run: autoDryRun,
           auto_risk_amount: parseFloat(autoRiskAmount) || 10,
           updated_at: new Date().toISOString(),
-        });
+        }, { onConflict: "user_id" });
 
       if (error) {
         toast.error("Failed to save settings: " + error.message);
