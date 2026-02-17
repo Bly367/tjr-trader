@@ -46,6 +46,11 @@ export default function BacktestPage() {
   const [rrRatio, setRrRatio] = useState("3");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<BacktestResult | null>(null);
+  function fmtNum(value: unknown, digits = 2): string {
+    const n = typeof value === "number" ? value : Number(value);
+    return Number.isFinite(n) ? n.toFixed(digits) : "0.00";
+  }
+
   const [loggedRenderState, setLoggedRenderState] = useState(false);
 
   useEffect(() => {
@@ -196,7 +201,7 @@ export default function BacktestPage() {
                 <CardTitle className="text-sm font-medium text-muted-foreground">Win Rate</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{result.winRate.toFixed(1)}%</div>
+                <div className="text-2xl font-bold">{fmtNum(result.winRate, 1)}%</div>
               </CardContent>
             </Card>
             <Card>
@@ -205,7 +210,7 @@ export default function BacktestPage() {
               </CardHeader>
               <CardContent>
                 <div className={`text-2xl font-bold ${result.totalPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
-                  ${result.totalPnl.toFixed(2)}
+                  ${fmtNum(result.totalPnl, 2)}
                 </div>
               </CardContent>
             </Card>
@@ -215,7 +220,7 @@ export default function BacktestPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-red-600">
-                  {result.maxDrawdownPercent.toFixed(1)}%
+                  {fmtNum(result.maxDrawdownPercent, 1)}%
                 </div>
               </CardContent>
             </Card>
@@ -224,7 +229,9 @@ export default function BacktestPage() {
                 <CardTitle className="text-sm font-medium text-muted-foreground">Profit Factor</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{result.profitFactor.toFixed(2)}</div>
+                <div className="text-2xl font-bold">
+                  {result.profitFactor == null ? "∞" : fmtNum(result.profitFactor, 2)}
+                </div>
               </CardContent>
             </Card>
           </div>
@@ -276,13 +283,13 @@ export default function BacktestPage() {
                       <TableCell>
                         <Badge variant={t.side === "buy" ? "default" : "secondary"}>{t.side}</Badge>
                       </TableCell>
-                      <TableCell>${t.entryPrice.toFixed(2)}</TableCell>
-                      <TableCell>${t.exitPrice.toFixed(2)}</TableCell>
+                      <TableCell>${fmtNum(t.entryPrice, 2)}</TableCell>
+                      <TableCell>${fmtNum(t.exitPrice, 2)}</TableCell>
                       <TableCell>{t.exitReason}</TableCell>
                       <TableCell className={t.pnl >= 0 ? "text-green-600" : "text-red-600"}>
-                        ${t.pnl.toFixed(2)}
+                        ${fmtNum(t.pnl, 2)}
                       </TableCell>
-                      <TableCell>{t.rMultiple.toFixed(2)}R</TableCell>
+                      <TableCell>{fmtNum(t.rMultiple, 2)}R</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
