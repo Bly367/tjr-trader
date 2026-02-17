@@ -1,0 +1,400 @@
+/**
+ * Auto-Trading Scanner
+ *
+ * Scans watchlist symbols for TJR setups, applies risk governance,
+ * and optionally executes trades (or logs in dry-run mode).
+ */
+
+import { createAdminClient } from "@/lib/supabase/admin";
+import { analyzeAndPrepare } from "./executor";
+import { executeTrade } from "./executor";
+import { checkRiskGovernance } from "./risk-governance";
+import type { TradeAnalysis } from "@/types/trade";
+
+export interface AutoScannerConfig {
+  dryRun: boolean;
+}
+
+export interface AutoScanResult {
+  scanned: number;
+  tradeable: number;
+  executed: number;
+  blocked: number;
+  decisions: ScanDecision[];
+}
+
+export interface ScanDecision {
+  symbol: string;
+  action: "executed" | "blocked_confluence" | "blocked_risk" | "blocked_session" | "blocked_cooldown" | "blocked_daily_limit" | "blocked_daily_loss" | "blocked_dry_run";
+  reason?: string;
+  confluenceScore?: number;
+  details?: Record<string, unknown>;
+}
+
+export interface UserAutoSettings {
+  user_id: string;
+  alpaca_api_key: string | null;
+  alpaca_secret_key: string | null;
+  is_paper_trading: boolean;
+  watchlist: string[];
+  auto_mode_enabled: boolean;
+  auto_max_trades_per_day: number;
+  auto_daily_loss_stop_percent: number;
+  auto_session_start: string;
+  auto_session_end: string;
+  auto_symbol_cooldown_minutes: number;
+  auto_dry_run: boolean;
+  auto_risk_amount: number;
+  default_rr_ratio: number;
+}
+
+async function getEngineEnabled(): Promise<boolean> {
+  const supabase = createAdminClient();
+  const { data } = await supabase
+    .from("auto_engine_state")
+    .select("enabled")
+    .eq("id", "global")
+    .single();
+  return data?.enabled === true;
+}
+
+async function getUsersWithAutoMode(): Promise<UserAutoSettings[]> {
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("user_settings")
+    .select("*")
+    .eq("auto_mode_enabled", true);
+
+  if (error || !data) return [];
+  return data as UserAutoSettings[];
+}
+
+async function getTodayTradeCount(userId: string): Promise<number> {
+  const supabase = createAdminClient();
+  const today = new Date().toISOString().split("T")[0];
+  const { count } = await supabase
+    .from("trades")
+    .select("*", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .gte("created_at", `${today}T00:00:00Z`)
+    .lte("created_at", `${today}T23:59:59Z`);
+  return count ?? 0;
+}
+
+async function getTodayRealizedPnl(userId: string): Promise<number> {
+  const supabase = createAdminClient();
+  const today = new Date().toISOString().split("T")[0];
+  const { data } = await supabase
+    .from("trades")
+    .select("pnl")
+    .eq("user_id", userId)
+    .eq("status", "closed")
+    .not("pnl", "is", null)
+    .gte("closed_at", `${today}T00:00:00Z`)
+    .lte("closed_at", `${today}T23:59:59Z`);
+
+  if (!data || data.length === 0) return 0;
+  return data.reduce((sum, r) => sum + (Number(r.pnl) || 0), 0);
+}
+
+async function getLastClosedTradeForSymbol(
+  userId: string,
+  symbol: string
+): Promise<{ symbol: string; closed_at: string } | null> {
+  const supabase = createAdminClient();
+  const { data } = await supabase
+    .from("trades")
+    .select("symbol, closed_at")
+    .eq("user_id", userId)
+    .eq("symbol", symbol)
+    .eq("status", "closed")
+    .not("closed_at", "is", null)
+    .order("closed_at", { ascending: false })
+    .limit(1)
+    .single();
+  return data as { symbol: string; closed_at: string } | null;
+}
+
+async function getAccountBalance(
+  apiKey: string | undefined,
+  secretKey: string | undefined
+): Promise<number> {
+  const { getAccount } = await import("@/lib/alpaca/client");
+  const account = await getAccount(apiKey, secretKey);
+  return parseFloat(account.equity);
+}
+
+async function logDecision(
+  userId: string,
+  symbol: string,
+  action: ScanDecision["action"],
+  reason?: string,
+  confluenceScore?: number,
+  details?: Record<string, unknown>
+) {
+  const supabase = createAdminClient();
+  await supabase.from("auto_decision_log").insert({
+    user_id: userId,
+    symbol,
+    action,
+    reason,
+    confluence_score: confluenceScore,
+    details: details ?? {},
+  });
+}
+
+async function updateEngineState(lastDecision: string) {
+  const supabase = createAdminClient();
+  await supabase
+    .from("auto_engine_state")
+    .update({
+      last_scan_at: new Date().toISOString(),
+      last_decision: lastDecision,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", "global");
+}
+
+async function persistTrade(
+  userId: string,
+  trade: TradeAnalysis,
+  orderId: string
+) {
+  const supabase = createAdminClient();
+  const { data: savedTrade, error: tradeError } = await supabase
+    .from("trades")
+    .insert({
+      user_id: userId,
+      symbol: trade.symbol,
+      side: trade.side,
+      entry_price: trade.entry_price,
+      stop_loss: trade.stop_loss,
+      take_profit: trade.take_profit,
+      quantity: trade.quantity,
+      risk_amount: trade.risk_amount,
+      rr_ratio: trade.rr_ratio,
+      status: "open",
+      alpaca_order_id: orderId,
+    })
+    .select()
+    .single();
+
+  if (tradeError) throw new Error(tradeError.message);
+
+  if (trade.reasoning?.length) {
+    await supabase.from("trade_reasoning").insert(
+      trade.reasoning.map((step) => ({
+        trade_id: savedTrade.id,
+        phase: "pre_trade" as const,
+        step: step.step,
+        description: step.description,
+        passed: step.passed,
+        details: step.details,
+      }))
+    );
+  }
+}
+
+export async function runAutoScan(): Promise<AutoScanResult> {
+  const decisions: ScanDecision[] = [];
+  let scanned = 0;
+  let tradeable = 0;
+  let executed = 0;
+  let blocked = 0;
+
+  const engineEnabled = await getEngineEnabled();
+  if (!engineEnabled) {
+    await updateEngineState("Engine disabled (kill switch)");
+    return { scanned: 0, tradeable: 0, executed: 0, blocked: 0, decisions: [] };
+  }
+
+  const users = await getUsersWithAutoMode();
+  if (users.length === 0) {
+    await updateEngineState("No users with auto mode enabled");
+    return { scanned: 0, tradeable: 0, executed: 0, blocked: 0, decisions: [] };
+  }
+
+  const apiKey = process.env.ALPACA_API_KEY;
+  const secretKey = process.env.ALPACA_SECRET_KEY;
+
+  for (const user of users) {
+    const userApiKey = user.alpaca_api_key || apiKey;
+    const userSecretKey = user.alpaca_secret_key || secretKey;
+
+    if (!userApiKey || !userSecretKey) {
+      continue;
+    }
+
+    const todayCount = await getTodayTradeCount(user.user_id);
+    const todayPnl = await getTodayRealizedPnl(user.user_id);
+    let accountBalance = 0;
+
+    try {
+      accountBalance = await getAccountBalance(userApiKey, userSecretKey);
+    } catch {
+      continue;
+    }
+
+    const symbols = user.watchlist?.length ? user.watchlist : ["AAPL", "MSFT", "TSLA", "NVDA", "SPY"];
+    const riskAmount = Number(user.auto_risk_amount) || 10;
+    const rrRatio = Number(user.default_rr_ratio) || 3;
+
+    const toTime = (t: string | null | undefined) => {
+      if (!t) return "09:30";
+      const s = String(t).trim();
+      return s.length >= 5 ? s.slice(0, 5) : "09:30";
+    };
+
+    const riskConfig = {
+      maxRiskPercentPerTrade: 1,
+      maxTradesPerDay: user.auto_max_trades_per_day ?? 3,
+      dailyLossStopPercent: user.auto_daily_loss_stop_percent ?? 2.5,
+      symbolCooldownMinutes: user.auto_symbol_cooldown_minutes ?? 60,
+      sessionStart: toTime(user.auto_session_start),
+      sessionEnd: toTime(user.auto_session_end),
+    };
+
+    for (const symbol of symbols) {
+      scanned++;
+
+      const lastTrade = await getLastClosedTradeForSymbol(user.user_id, symbol);
+
+      const riskCheck = checkRiskGovernance(riskConfig, {
+        userId: user.user_id,
+        symbol,
+        riskAmount,
+        accountBalance,
+        todayTradeCount: todayCount,
+        todayRealizedPnl: todayPnl,
+        lastTradeBySymbol: lastTrade
+          ? { symbol: lastTrade.symbol, closedAt: lastTrade.closed_at }
+          : null,
+      });
+
+      if (!riskCheck.allowed) {
+        blocked++;
+        const actionMap: Record<string, ScanDecision["action"]> = {
+          max_trades: "blocked_daily_limit",
+          daily_loss: "blocked_daily_loss",
+          cooldown: "blocked_cooldown",
+          session: "blocked_session",
+          risk_percent: "blocked_risk",
+        };
+        const action = (riskCheck.reason && riskCheck.reason !== "ok" ? actionMap[riskCheck.reason] : null) ?? "blocked_risk";
+        decisions.push({
+          symbol,
+          action,
+          reason: riskCheck.message,
+        });
+        await logDecision(user.user_id, symbol, action, riskCheck.message);
+        continue;
+      }
+
+      const result = await analyzeAndPrepare(
+        symbol,
+        riskAmount,
+        rrRatio,
+        userApiKey,
+        userSecretKey
+      );
+
+      if (!result.success || !result.trade) {
+        if (result.reasoning?.length) {
+          const score = result.reasoning.reduce(
+            (s, r) => s + ((r.details as { score?: number })?.score ?? 0),
+            0
+          );
+          blocked++;
+          decisions.push({
+            symbol,
+            action: "blocked_confluence",
+            reason: result.error,
+            confluenceScore: score,
+          });
+          await logDecision(
+            user.user_id,
+            symbol,
+            "blocked_confluence",
+            result.error,
+            score
+          );
+        }
+        continue;
+      }
+
+      tradeable++;
+
+      if (user.auto_dry_run) {
+        blocked++;
+        decisions.push({
+          symbol,
+          action: "blocked_dry_run",
+          reason: "Dry run: would execute",
+          confluenceScore: result.trade.confidence_score,
+        });
+        await logDecision(
+          user.user_id,
+          symbol,
+          "blocked_dry_run",
+          "Dry run: would execute",
+          result.trade.confidence_score,
+          { dryRun: true }
+        );
+        continue;
+      }
+
+      const execResult = await executeTrade(
+        result.trade,
+        userApiKey,
+        userSecretKey
+      );
+
+      if (execResult.success && execResult.orderId) {
+        executed++;
+        await persistTrade(user.user_id, result.trade, execResult.orderId);
+        decisions.push({
+          symbol,
+          action: "executed",
+          confluenceScore: result.trade.confidence_score,
+          details: { orderId: execResult.orderId },
+        });
+        await logDecision(
+          user.user_id,
+          symbol,
+          "executed",
+          undefined,
+          result.trade.confidence_score,
+          { orderId: execResult.orderId }
+        );
+      } else {
+        blocked++;
+        decisions.push({
+          symbol,
+          action: "blocked_risk",
+          reason: execResult.error,
+        });
+        await logDecision(
+          user.user_id,
+          symbol,
+          "blocked_risk",
+          execResult.error
+        );
+      }
+    }
+  }
+
+  const lastMsg =
+    decisions.length > 0
+      ? `${scanned} scanned, ${executed} executed, ${blocked} blocked`
+      : "Scan complete, no opportunities";
+
+  await updateEngineState(lastMsg);
+
+  return {
+    scanned,
+    tradeable,
+    executed,
+    blocked,
+    decisions,
+  };
+}
