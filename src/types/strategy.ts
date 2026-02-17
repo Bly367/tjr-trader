@@ -69,6 +69,13 @@ export interface TradeSignal {
   created_at?: string;
 }
 
+export interface CandlePatternResult {
+  confirmed: boolean;
+  pattern: string | null;
+  score: number;
+  description: string;
+}
+
 export interface AggregatedSignal {
   symbol: string;
   side: "buy" | "sell";
@@ -76,11 +83,14 @@ export interface AggregatedSignal {
   stop_loss: number;
   take_profit: number;
   confidence_score: number;
+  zone_high?: number; // For limit order entry
+  zone_low?: number;
   signals: {
     supply_demand: SupplyDemandZone | null;
     order_block: OrderBlock | null;
     fair_value_gap: FairValueGap | null;
     break_of_structure: BreakOfStructure | null;
     daily_bias: DailyBias;
+    candle_confirmation?: CandlePatternResult;
   };
 }

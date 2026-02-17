@@ -1,0 +1,274 @@
+/**
+ * Backtesting Engine
+ *
+ * Replays historical bars through the TJR strategy, simulates entries/exits,
+ * and computes performance metrics.
+ */
+
+import { getBars } from "@/lib/alpaca/market-data";
+import { analyzeSymbol } from "@/lib/strategy/aggregator";
+import type { Bar } from "@/types/strategy";
+import { formatISO, subDays } from "date-fns";
+
+export interface BacktestConfig {
+  symbol: string;
+  startDate: string;
+  endDate: string;
+  riskAmount: number;
+  rrRatio?: number;
+  initialCapital?: number;
+  apiKey?: string;
+  secretKey?: string;
+}
+
+export interface SimulatedTrade {
+  symbol: string;
+  side: "buy" | "sell";
+  entryBarIndex: number;
+  entryPrice: number;
+  exitPrice: number;
+  stopLoss: number;
+  takeProfit: number;
+  exitReason: "stop" | "target" | "breakeven" | "trail";
+  pnl: number;
+  rMultiple: number;
+  barsHeld: number;
+}
+
+export interface BacktestResult {
+  trades: SimulatedTrade[];
+  totalTrades: number;
+  winningTrades: number;
+  losingTrades: number;
+  winRate: number;
+  totalPnl: number;
+  maxDrawdown: number;
+  maxDrawdownPercent: number;
+  profitFactor: number;
+  avgRR: number;
+  equityCurve: { barIndex: number; equity: number }[];
+}
+
+function downSampleToHourly(bars: Bar[]): Bar[] {
+  if (bars.length === 0) return [];
+  const hourly: Bar[] = [];
+  const byHour = new Map<string, Bar[]>();
+
+  for (const bar of bars) {
+    const ts = new Date(bar.timestamp);
+    const key = `${ts.getUTCFullYear()}-${ts.getUTCMonth()}-${ts.getUTCDate()}-${ts.getUTCHours()}`;
+    if (!byHour.has(key)) byHour.set(key, []);
+    byHour.get(key)!.push(bar);
+  }
+
+  for (const [, group] of Array.from(byHour.entries()).sort()) {
+    const first = group[0];
+    const last = group[group.length - 1];
+    hourly.push({
+      timestamp: first.timestamp,
+      open: first.open,
+      high: Math.max(...group.map((b) => b.high)),
+      low: Math.min(...group.map((b) => b.low)),
+      close: last.close,
+      volume: group.reduce((s, b) => s + b.volume, 0),
+    });
+  }
+
+  return hourly.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+}
+
+function simulateExit(
+  bars: Bar[],
+  startIndex: number,
+  side: "buy" | "sell",
+  entry: number,
+  stopLoss: number,
+  takeProfit: number
+): { exitIndex: number; exitPrice: number; reason: SimulatedTrade["exitReason"] } {
+  for (let i = startIndex + 1; i < bars.length; i++) {
+    const bar = bars[i];
+    if (side === "buy") {
+      if (bar.low <= stopLoss) {
+        return { exitIndex: i, exitPrice: stopLoss, reason: "stop" };
+      }
+      if (bar.high >= takeProfit) {
+        return { exitIndex: i, exitPrice: takeProfit, reason: "target" };
+      }
+    } else {
+      if (bar.high >= stopLoss) {
+        return { exitIndex: i, exitPrice: stopLoss, reason: "stop" };
+      }
+      if (bar.low <= takeProfit) {
+        return { exitIndex: i, exitPrice: takeProfit, reason: "target" };
+      }
+    }
+  }
+  const lastBar = bars[bars.length - 1];
+  return {
+    exitIndex: bars.length - 1,
+    exitPrice: lastBar.close,
+    reason: "stop",
+  };
+}
+
+export async function runBacktest(config: BacktestConfig): Promise<BacktestResult> {
+  const {
+    symbol,
+    startDate,
+    endDate,
+    riskAmount,
+    rrRatio = 3,
+    initialCapital = 10000,
+    apiKey,
+    secretKey,
+  } = config;
+
+  const [bars5m, bars15m] = await Promise.all([
+    getBars(symbol, "5Min", startDate, endDate, 5000, apiKey, secretKey),
+    getBars(symbol, "15Min", startDate, endDate, 2000, apiKey, secretKey),
+  ]);
+
+  if (bars5m.length < 100) {
+    return {
+      trades: [],
+      totalTrades: 0,
+      winningTrades: 0,
+      losingTrades: 0,
+      winRate: 0,
+      totalPnl: 0,
+      maxDrawdown: 0,
+      maxDrawdownPercent: 0,
+      profitFactor: 0,
+      avgRR: 0,
+      equityCurve: [],
+    };
+  }
+
+  const hourlyBars = downSampleToHourly(bars5m);
+  const trades: SimulatedTrade[] = [];
+  let inPosition = false;
+  let positionSide: "buy" | "sell" | null = null;
+  let positionEntry = 0;
+  let positionSL = 0;
+  let positionTP = 0;
+  let positionSignal: ReturnType<typeof analyzeSymbol>["signal"] | null = null;
+  let positionBarIndex = 0;
+
+  const minLookback = 100;
+
+  for (let i = minLookback; i < bars5m.length; i++) {
+    if (inPosition && positionSignal) {
+      const exit = simulateExit(
+        bars5m,
+        positionBarIndex,
+        positionSide!,
+        positionEntry,
+        positionSL,
+        positionTP
+      );
+
+      const pnl =
+        positionSide === "buy"
+          ? (exit.exitPrice - positionEntry) * (riskAmount / (positionEntry - positionSL))
+          : (positionEntry - exit.exitPrice) * (riskAmount / (positionSL - positionEntry));
+
+      const riskPerShare = Math.abs(positionEntry - positionSL);
+      const rMult =
+        riskPerShare > 0.0001
+          ? (positionSide === "buy"
+              ? (exit.exitPrice - positionEntry) / riskPerShare
+              : (positionEntry - exit.exitPrice) / riskPerShare)
+          : 0;
+
+      trades.push({
+        symbol,
+        side: positionSide!,
+        entryBarIndex: positionBarIndex,
+        entryPrice: positionEntry,
+        exitPrice: exit.exitPrice,
+        stopLoss: positionSL,
+        takeProfit: positionTP,
+        exitReason: exit.reason,
+        pnl,
+        rMultiple: rMult,
+        barsHeld: exit.exitIndex - positionBarIndex,
+      });
+
+      inPosition = false;
+      positionSignal = null;
+      i = exit.exitIndex;
+      continue;
+    }
+
+    const intradaySlice = bars5m.slice(0, i + 1);
+    const hourlySlice = hourlyBars.filter(
+      (h) => new Date(h.timestamp) <= new Date(bars5m[i].timestamp)
+    );
+    const fifteenMinSlice = bars15m.filter(
+      (b) => new Date(b.timestamp) <= new Date(bars5m[i].timestamp)
+    );
+
+    const currentPrice = bars5m[i].close;
+    const analysis = analyzeSymbol(
+      intradaySlice,
+      hourlySlice.length >= 20 ? hourlySlice : intradaySlice,
+      currentPrice,
+      rrRatio,
+      fifteenMinSlice.length >= 20 ? fifteenMinSlice : undefined
+    );
+
+    if (analysis.tradeable && analysis.signal && !inPosition) {
+      inPosition = true;
+      positionSide = analysis.signal.side;
+      positionEntry = analysis.signal.entry_price;
+      positionSL = analysis.signal.stop_loss;
+      positionTP = analysis.signal.take_profit;
+      positionSignal = analysis.signal;
+      positionBarIndex = i;
+    }
+  }
+
+  const totalPnl = trades.reduce((s, t) => s + t.pnl, 0);
+  const winningTrades = trades.filter((t) => t.pnl > 0).length;
+  const losingTrades = trades.filter((t) => t.pnl <= 0).length;
+  const grossProfit = trades.filter((t) => t.pnl > 0).reduce((s, t) => s + t.pnl, 0);
+  const grossLoss = Math.abs(trades.filter((t) => t.pnl < 0).reduce((s, t) => s + t.pnl, 0));
+  const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? Infinity : 0;
+  const avgRR =
+    trades.length > 0
+      ? trades.reduce((s, t) => s + t.rMultiple, 0) / trades.length
+      : 0;
+
+  let equity = initialCapital;
+  let peak = initialCapital;
+  let maxDrawdown = 0;
+  const equityCurve: { barIndex: number; equity: number }[] = [];
+
+  let tradeIdx = 0;
+  for (let i = minLookback; i < bars5m.length; i++) {
+    while (tradeIdx < trades.length && trades[tradeIdx].entryBarIndex + trades[tradeIdx].barsHeld <= i) {
+      const t = trades[tradeIdx];
+      equity += t.pnl;
+      peak = Math.max(peak, equity);
+      maxDrawdown = Math.max(maxDrawdown, peak - equity);
+      tradeIdx++;
+    }
+    if (i % 20 === 0) {
+      equityCurve.push({ barIndex: i, equity });
+    }
+  }
+
+  return {
+    trades,
+    totalTrades: trades.length,
+    winningTrades,
+    losingTrades,
+    winRate: trades.length > 0 ? (winningTrades / trades.length) * 100 : 0,
+    totalPnl,
+    maxDrawdown,
+    maxDrawdownPercent: initialCapital > 0 ? (maxDrawdown / initialCapital) * 100 : 0,
+    profitFactor,
+    avgRR,
+    equityCurve: equityCurve.filter((_, idx) => idx % 10 === 0),
+  };
+}

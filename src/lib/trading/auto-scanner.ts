@@ -9,6 +9,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { analyzeAndPrepare } from "./executor";
 import { executeTrade } from "./executor";
 import { checkRiskGovernance } from "./risk-governance";
+import { syncTradeStatuses } from "./trade-sync";
+import { manageOpenTrades } from "./trade-manager";
 import type { TradeAnalysis } from "@/types/trade";
 
 export interface AutoScannerConfig {
@@ -175,6 +177,7 @@ async function persistTrade(
       rr_ratio: trade.rr_ratio,
       status: "open",
       alpaca_order_id: orderId,
+      entry_type: trade.entry_type ?? "market",
     })
     .select()
     .single();
@@ -225,15 +228,27 @@ export async function runAutoScan(): Promise<AutoScanResult> {
       continue;
     }
 
-    const todayCount = await getTodayTradeCount(user.user_id);
-    const todayPnl = await getTodayRealizedPnl(user.user_id);
     let accountBalance = 0;
-
     try {
       accountBalance = await getAccountBalance(userApiKey, userSecretKey);
     } catch {
       continue;
     }
+
+    // Sync trade statuses from Alpaca before counting (critical for daily loss stop)
+    const syncResult = await syncTradeStatuses(user.user_id, userApiKey, userSecretKey, user.is_paper_trading);
+    // #region agent log
+    fetch("http://127.0.0.1:7242/ingest/d1b0284e-3bcd-42f2-b436-25678ece4378", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: "pre-fix", hypothesisId: "H2", location: "src/lib/trading/auto-scanner.ts:runAutoScan", message: "trade sync completed", data: { userId: user.user_id, updated: syncResult.updated, errorCount: syncResult.errors.length }, timestamp: Date.now() }) }).catch(() => {});
+    // #endregion
+
+    // Manage open positions: breakeven at 1R, trail at 2R
+    const manageResult = await manageOpenTrades(user.user_id, userApiKey, userSecretKey, user.is_paper_trading);
+    // #region agent log
+    fetch("http://127.0.0.1:7242/ingest/d1b0284e-3bcd-42f2-b436-25678ece4378", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: "pre-fix", hypothesisId: "H2_H5", location: "src/lib/trading/auto-scanner.ts:runAutoScan", message: "trade manage completed", data: { userId: user.user_id, breakevenCount: manageResult.breakevenCount, trailCount: manageResult.trailCount, errorCount: manageResult.errors.length }, timestamp: Date.now() }) }).catch(() => {});
+    // #endregion
+
+    const todayCount = await getTodayTradeCount(user.user_id);
+    const todayPnl = await getTodayRealizedPnl(user.user_id);
 
     const symbols = user.watchlist?.length ? user.watchlist : ["AAPL", "MSFT", "TSLA", "NVDA", "SPY"];
     const riskAmount = Number(user.auto_risk_amount) || 10;

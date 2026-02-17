@@ -12,12 +12,18 @@ async function handleScan(request: NextRequest) {
     const { data: { user } } = await supabase.auth.getUser();
     return !!user;
   })();
+  // #region agent log
+  fetch("http://127.0.0.1:7242/ingest/d1b0284e-3bcd-42f2-b436-25678ece4378", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: "pre-fix", hypothesisId: "H1_H2", location: "src/app/api/auto-trade/scan/route.ts:handleScan", message: "scan auth evaluated", data: { hasValidCron: Boolean(hasValidCron), hasAuth, method: request.method }, timestamp: Date.now() }) }).catch(() => {});
+  // #endregion
 
   if (!hasValidCron && !hasAuth) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const result = await runAutoScan();
+  // #region agent log
+  fetch("http://127.0.0.1:7242/ingest/d1b0284e-3bcd-42f2-b436-25678ece4378", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: "pre-fix", hypothesisId: "H2_H4", location: "src/app/api/auto-trade/scan/route.ts:handleScan", message: "scan completed", data: { scanned: result.scanned, tradeable: result.tradeable, executed: result.executed, blocked: result.blocked }, timestamp: Date.now() }) }).catch(() => {});
+  // #endregion
 
   return NextResponse.json({
     success: true,
@@ -34,6 +40,9 @@ export async function GET(request: NextRequest) {
   try {
     return handleScan(request);
   } catch (error) {
+    // #region agent log
+    fetch("http://127.0.0.1:7242/ingest/d1b0284e-3bcd-42f2-b436-25678ece4378", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: "pre-fix", hypothesisId: "H1_H2", location: "src/app/api/auto-trade/scan/route.ts:GET", message: "scan GET failed", data: { error: error instanceof Error ? error.message : "Unknown error" }, timestamp: Date.now() }) }).catch(() => {});
+    // #endregion
     return NextResponse.json(
       {
         success: false,
@@ -55,6 +64,9 @@ export async function POST(request: NextRequest) {
   try {
     return handleScan(request);
   } catch (error) {
+    // #region agent log
+    fetch("http://127.0.0.1:7242/ingest/d1b0284e-3bcd-42f2-b436-25678ece4378", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: "pre-fix", hypothesisId: "H1_H2", location: "src/app/api/auto-trade/scan/route.ts:POST", message: "scan POST failed", data: { error: error instanceof Error ? error.message : "Unknown error" }, timestamp: Date.now() }) }).catch(() => {});
+    // #endregion
     return NextResponse.json(
       {
         success: false,

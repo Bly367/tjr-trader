@@ -59,6 +59,8 @@ export interface TradeSetupRequest {
   rr_ratio: number;
 }
 
+export type EntryType = "market" | "limit";
+
 export interface TradeAnalysis {
   symbol: string;
   side: TradeSide;
@@ -70,6 +72,8 @@ export interface TradeAnalysis {
   rr_ratio: number;
   confidence_score: number;
   reasoning: ReasoningStep[];
+  entry_type?: EntryType;
+  limit_price?: number; // For limit orders: price at zone boundary
 }
 
 export interface ReasoningStep {

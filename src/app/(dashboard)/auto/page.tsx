@@ -33,6 +33,8 @@ interface DecisionLog {
   action: string;
   reason: string | null;
   confluence_score: number | null;
+  regime?: string | null;
+  details?: Record<string, unknown>;
   created_at: string;
 }
 
@@ -122,8 +124,13 @@ export default function AutoTradingPage() {
       blocked_daily_limit: { label: "Daily Limit", variant: "destructive" },
       blocked_daily_loss: { label: "Daily Loss", variant: "destructive" },
       blocked_dry_run: { label: "Dry Run", variant: "secondary" },
+      managed_breakeven: { label: "Breakeven", variant: "default" },
+      managed_trail: { label: "Trail", variant: "default" },
+      skipped_regime: { label: "Regime", variant: "secondary" },
+      limit_placed: { label: "Limit Placed", variant: "outline" },
+      limit_expired: { label: "Limit Expired", variant: "outline" },
     };
-    return map[action] ?? { label: action, variant: "outline" as const };
+    return map[action] ?? { label: action.replace(/_/g, " "), variant: "outline" as const };
   }
 
   if (loading || !status) {
@@ -187,8 +194,9 @@ export default function AutoTradingPage() {
           <CardContent className="text-sm text-muted-foreground space-y-2">
             <p>1. Enable auto mode in Settings and add symbols to your watchlist.</p>
             <p>2. Start the engine above. Cron runs a scan every 5 minutes.</p>
-            <p>3. When confluence 70+ and risk checks pass, a bracket order is placed.</p>
-            <p>4. Use dry run first to log decisions without executing.</p>
+            <p>3. When confluence 70+ (or 80+ in weak trends), candle confirmation, and risk checks pass, a limit order is placed at the zone.</p>
+            <p>4. Open trades are managed: breakeven at 1R, trailing stop at 2R.</p>
+            <p>5. Ranging markets (ADX &lt; 20) are skipped. Use dry run first to log decisions without executing.</p>
           </CardContent>
         </Card>
       </div>

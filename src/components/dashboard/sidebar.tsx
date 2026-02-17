@@ -13,6 +13,7 @@ const navigation = [
   { name: "Dashboard", href: "/", icon: "chart" },
   { name: "New Trade", href: "/trade", icon: "plus" },
   { name: "Auto Trading", href: "/auto", icon: "auto" },
+  { name: "Backtest", href: "/backtest", icon: "backtest" },
   { name: "Journal", href: "/journal", icon: "book" },
   { name: "Settings", href: "/settings", icon: "gear" },
 ];
@@ -36,6 +37,11 @@ const icons: Record<string, React.ReactNode> = {
   auto: (
     <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
       <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+    </svg>
+  ),
+  backtest: (
+    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
     </svg>
   ),
   gear: (

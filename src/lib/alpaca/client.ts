@@ -138,6 +138,34 @@ export async function getOrderByClientOrderId(
   }
 }
 
+export async function replaceOrder(
+  orderId: string,
+  updates: { stop_price?: number; limit_price?: number; qty?: number },
+  apiKey?: string,
+  secretKey?: string,
+  isPaper: boolean = true
+): Promise<AlpacaOrder> {
+  const body: Record<string, unknown> = {};
+  if (updates.stop_price != null) body.stop_price = String(updates.stop_price);
+  if (updates.limit_price != null) body.limit_price = String(updates.limit_price);
+  if (updates.qty != null) body.qty = String(updates.qty);
+
+  if (Object.keys(body).length === 0) {
+    throw new Error("replaceOrder requires at least one update (stop_price, limit_price, or qty)");
+  }
+
+  return alpacaFetch<AlpacaOrder>(
+    `/v2/orders/${orderId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    },
+    apiKey,
+    secretKey,
+    isPaper
+  );
+}
+
 export async function cancelOrder(
   orderId: string,
   apiKey?: string,
