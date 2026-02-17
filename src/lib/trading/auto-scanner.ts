@@ -236,16 +236,10 @@ export async function runAutoScan(): Promise<AutoScanResult> {
     }
 
     // Sync trade statuses from Alpaca before counting (critical for daily loss stop)
-    const syncResult = await syncTradeStatuses(user.user_id, userApiKey, userSecretKey, user.is_paper_trading);
-    // #region agent log
-    fetch("http://127.0.0.1:7242/ingest/d1b0284e-3bcd-42f2-b436-25678ece4378", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: "pre-fix", hypothesisId: "H2", location: "src/lib/trading/auto-scanner.ts:runAutoScan", message: "trade sync completed", data: { userId: user.user_id, updated: syncResult.updated, errorCount: syncResult.errors.length }, timestamp: Date.now() }) }).catch(() => {});
-    // #endregion
+    await syncTradeStatuses(user.user_id, userApiKey, userSecretKey, user.is_paper_trading);
 
     // Manage open positions: breakeven at 1R, trail at 2R
-    const manageResult = await manageOpenTrades(user.user_id, userApiKey, userSecretKey, user.is_paper_trading);
-    // #region agent log
-    fetch("http://127.0.0.1:7242/ingest/d1b0284e-3bcd-42f2-b436-25678ece4378", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: "pre-fix", hypothesisId: "H2_H5", location: "src/lib/trading/auto-scanner.ts:runAutoScan", message: "trade manage completed", data: { userId: user.user_id, breakevenCount: manageResult.breakevenCount, trailCount: manageResult.trailCount, errorCount: manageResult.errors.length }, timestamp: Date.now() }) }).catch(() => {});
-    // #endregion
+    await manageOpenTrades(user.user_id, userApiKey, userSecretKey, user.is_paper_trading);
 
     const todayCount = await getTodayTradeCount(user.user_id);
     const todayPnl = await getTodayRealizedPnl(user.user_id);

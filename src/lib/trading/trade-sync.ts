@@ -106,18 +106,12 @@ export async function syncTradeStatuses(
           }
         }
       } catch (err) {
-        // #region agent log
-        fetch("http://127.0.0.1:7242/ingest/d1b0284e-3bcd-42f2-b436-25678ece4378", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: "pre-fix", hypothesisId: "H2", location: "src/lib/trading/trade-sync.ts:syncTradeStatuses", message: "trade sync item failed", data: { userId, symbol: trade.symbol, error: err instanceof Error ? err.message : "Unknown error" }, timestamp: Date.now() }) }).catch(() => {});
-        // #endregion
         result.errors.push(
           `${trade.symbol}: ${err instanceof Error ? err.message : "Unknown error"}`
         );
       }
     }
   } catch (err) {
-    // #region agent log
-    fetch("http://127.0.0.1:7242/ingest/d1b0284e-3bcd-42f2-b436-25678ece4378", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: "pre-fix", hypothesisId: "H2", location: "src/lib/trading/trade-sync.ts:syncTradeStatuses", message: "trade sync failed", data: { userId, error: err instanceof Error ? err.message : "Unknown error" }, timestamp: Date.now() }) }).catch(() => {});
-    // #endregion
     result.errors.push(err instanceof Error ? err.message : "Sync failed");
   }
 

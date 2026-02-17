@@ -199,9 +199,6 @@ export async function executeTrade(
         stop_price: parseFloat(trade.stop_loss.toFixed(2)),
       },
     };
-    // #region agent log
-    fetch("http://127.0.0.1:7242/ingest/d1b0284e-3bcd-42f2-b436-25678ece4378", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: "pre-fix", hypothesisId: "H5", location: "src/lib/trading/executor.ts:executeTrade", message: "placing order", data: { symbol: trade.symbol, side: trade.side, type: order.type, hasLimitPrice: Boolean(order.limit_price), takeProfit: order.take_profit.limit_price, stopLoss: order.stop_loss.stop_price }, timestamp: Date.now() }) }).catch(() => {});
-    // #endregion
 
     const result = await placeBracketOrder(order, apiKey, secretKey);
 
@@ -211,9 +208,6 @@ export async function executeTrade(
     };
   } catch (error) {
     const msg = error instanceof Error ? error.message : "Unknown error";
-    // #region agent log
-    fetch("http://127.0.0.1:7242/ingest/d1b0284e-3bcd-42f2-b436-25678ece4378", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: "pre-fix", hypothesisId: "H5", location: "src/lib/trading/executor.ts:executeTrade", message: "order placement failed", data: { symbol: trade.symbol, entryType: trade.entry_type ?? "market", error: msg }, timestamp: Date.now() }) }).catch(() => {});
-    // #endregion
 
     if (msg.toLowerCase().includes("client order id") && msg.toLowerCase().includes("already exist")) {
       const clientOrderId = generateClientOrderId(trade);
