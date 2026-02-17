@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Card,
   CardContent,
@@ -46,6 +46,17 @@ export default function BacktestPage() {
   const [rrRatio, setRrRatio] = useState("3");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<BacktestResult | null>(null);
+  const [loggedRenderState, setLoggedRenderState] = useState(false);
+
+  useEffect(() => {
+    const onError = (event: ErrorEvent) => {
+      // #region agent log
+      fetch("http://127.0.0.1:7242/ingest/d1b0284e-3bcd-42f2-b436-25678ece4378", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: "pre-fix", hypothesisId: "H3_H6", location: "src/app/(dashboard)/backtest/page.tsx:onError", message: "client runtime error", data: { message: event.message, filename: event.filename, lineno: event.lineno, colno: event.colno }, timestamp: Date.now() }) }).catch(() => {});
+      // #endregion
+    };
+    window.addEventListener("error", onError);
+    return () => window.removeEventListener("error", onError);
+  }, []);
 
   async function handleRun() {
     setLoading(true);
@@ -67,6 +78,9 @@ export default function BacktestPage() {
         throw new Error(err.error || "Backtest failed");
       }
       const data = await res.json();
+      // #region agent log
+      fetch("http://127.0.0.1:7242/ingest/d1b0284e-3bcd-42f2-b436-25678ece4378", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: "pre-fix", hypothesisId: "H3_H6", location: "src/app/(dashboard)/backtest/page.tsx:handleRun", message: "backtest response shape", data: { hasResult: Boolean(data), totalTradesType: typeof data?.totalTrades, profitFactorType: typeof data?.profitFactor, profitFactorValue: data?.profitFactor, equityCurveLength: Array.isArray(data?.equityCurve) ? data.equityCurve.length : -1 }, timestamp: Date.now() }) }).catch(() => {});
+      // #endregion
       setResult(data);
       toast.success("Backtest complete");
     } catch (err) {
@@ -75,6 +89,14 @@ export default function BacktestPage() {
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    if (!result || loggedRenderState) return;
+    // #region agent log
+    fetch("http://127.0.0.1:7242/ingest/d1b0284e-3bcd-42f2-b436-25678ece4378", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: "pre-fix", hypothesisId: "H6", location: "src/app/(dashboard)/backtest/page.tsx:render", message: "backtest render values", data: { winRate: result.winRate, totalPnl: result.totalPnl, maxDrawdownPercent: result.maxDrawdownPercent, profitFactor: result.profitFactor, tradesLength: result.trades?.length ?? -1 }, timestamp: Date.now() }) }).catch(() => {});
+    // #endregion
+    setLoggedRenderState(true);
+  }, [result, loggedRenderState]);
 
   return (
     <div className="space-y-6">
