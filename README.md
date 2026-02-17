@@ -92,10 +92,21 @@ Open [http://localhost:3000](http://localhost:3000).
 
 1. Enable **Auto Trading** in Settings and configure risk amount, max trades/day, session window.
 2. Start with **Dry Run** enabled to log decisions without placing orders.
-3. Go to **Auto Trading** page, click **Start Engine**. Cron runs every 5 minutes (Vercel) or trigger manually via **Run Scan Now**.
+3. Go to **Auto Trading** page, click **Start Engine**. Scans run every 5 minutes during market hours via GitHub Actions (see below) or trigger manually via **Run Scan Now**.
 4. When confluence 70+ and risk checks pass, bracket orders are placed automatically.
 
 **Risk governance:** Max 1% risk/trade, configurable daily loss stop, symbol cooldown, session window (ET).
+
+#### Continuous Scanning (GitHub Actions)
+
+The app uses a GitHub Actions workflow to scan every 5 minutes during market hours (Mon–Fri, 9 AM–4 PM ET) without requiring Vercel Pro.
+
+**One-time setup:** Add these secrets to your GitHub repo (Settings > Secrets and variables > Actions):
+
+- **CRON_SECRET** – Same value as in Vercel env vars (used to authorize scan requests)
+- **DEPLOY_URL** – Your Vercel deployment URL, e.g. `https://tjr-trader.vercel.app`
+
+After pushing to GitHub, the workflow runs automatically on schedule. You can also trigger it manually from the Actions tab.
 
 ### TJR Strategy Rules
 
