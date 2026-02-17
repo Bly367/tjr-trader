@@ -14,6 +14,18 @@ jobs:
     steps:
       - name: Trigger auto-trade scan
         run: |
-          curl -sf -X POST \
+          if [ -z "${{ secrets.CRON_SECRET }}" ] || [ -z "${{ secrets.DEPLOY_URL }}" ]; then
+            echo "Error: CRON_SECRET and DEPLOY_URL must be set in repo Settings > Secrets > Actions"
+            exit 1
+          fi
+          resp=$(curl -sw "\n%{http_code}" -X POST \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            "${{ secrets.DEPLOY_URL }}/api/auto-trade/scan"
+            "${{ secrets.DEPLOY_URL }}/api/auto-trade/scan")
+          code=$(echo "$resp" | tail -n1)
+          body=$(echo "$resp" | sed '$d')
+          echo "$body" | head -c 500
+          echo ""
+          if [ "$code" != "200" ]; then
+            echo "API returned HTTP $code"
+            exit 1
+          fi
