@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/auto-trade/scan",
-      "schedule": "*/5 * * * *"
+      "schedule": "30 14 * * *"
     }
   ]
 }
