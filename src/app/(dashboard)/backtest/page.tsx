@@ -247,7 +247,9 @@ export default function BacktestPage() {
                   <TableRow>
                     <TableHead>#</TableHead>
                     <TableHead>Side</TableHead>
+                    <TableHead>Entry Time</TableHead>
                     <TableHead>Entry</TableHead>
+                    <TableHead>Exit Time</TableHead>
                     <TableHead>Exit</TableHead>
                     <TableHead>Exit Reason</TableHead>
                     <TableHead>P&L</TableHead>
@@ -261,7 +263,13 @@ export default function BacktestPage() {
                       <TableCell>
                         <Badge variant={t.side === "buy" ? "default" : "secondary"}>{t.side}</Badge>
                       </TableCell>
+                      <TableCell className="text-muted-foreground text-sm">
+                        {t.entryTime ? new Date(t.entryTime).toLocaleString() : "—"}
+                      </TableCell>
                       <TableCell>${fmtNum(t.entryPrice, 2)}</TableCell>
+                      <TableCell className="text-muted-foreground text-sm">
+                        {t.exitTime ? new Date(t.exitTime).toLocaleString() : "—"}
+                      </TableCell>
                       <TableCell>${fmtNum(t.exitPrice, 2)}</TableCell>
                       <TableCell>{t.exitReason}</TableCell>
                       <TableCell className={t.pnl >= 0 ? "text-green-600" : "text-red-600"}>

@@ -8,7 +8,6 @@
 import { getBars } from "@/lib/alpaca/market-data";
 import { analyzeSymbol } from "@/lib/strategy/aggregator";
 import type { Bar } from "@/types/strategy";
-import { formatISO, subDays } from "date-fns";
 
 export interface BacktestConfig {
   symbol: string;
@@ -25,7 +24,9 @@ export interface SimulatedTrade {
   symbol: string;
   side: "buy" | "sell";
   entryBarIndex: number;
+  entryTime: string;
   entryPrice: number;
+  exitTime: string;
   exitPrice: number;
   stopLoss: number;
   takeProfit: number;
@@ -184,7 +185,9 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
         symbol,
         side: positionSide!,
         entryBarIndex: positionBarIndex,
+        entryTime: bars5m[positionBarIndex]?.timestamp ?? "",
         entryPrice: positionEntry,
+        exitTime: bars5m[exit.exitIndex]?.timestamp ?? "",
         exitPrice: exit.exitPrice,
         stopLoss: positionSL,
         takeProfit: positionTP,

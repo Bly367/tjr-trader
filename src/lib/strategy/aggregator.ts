@@ -19,7 +19,11 @@ import { calculateATR } from "@/lib/alpaca/market-data";
  * - Daily bias alignment (15 points)
  * - Candle confirmation (10 points)
  *
- * Only setups scoring 70+ with candle confirmation are considered tradeable.
+ * Tradeability thresholds:
+ * - Trending strong: 70+
+ * - Trending weak: 75+
+ * - Ranging: 78+
+ * Plus candle confirmation OR very high confluence (75+).
  */
 export interface AnalysisResult {
   signal: AggregatedSignal | null;
@@ -46,9 +50,9 @@ export function analyzeSymbol(
   const details: SignalDetail[] = [];
   let totalScore = 0;
 
-  // 0. Market Regime filter - skip ranging/volatile
+  // 0. Market Regime filter - skip only volatile
   const regimeResult = getMarketRegime(intradayBars);
-  if (regimeResult.regime === "ranging" || regimeResult.regime === "volatile") {
+  if (regimeResult.regime === "volatile") {
     details.push({
       name: "Market Regime",
       found: false,
@@ -64,13 +68,17 @@ export function analyzeSymbol(
     };
   }
 
-  const confluenceThreshold = regimeResult.adx >= 25 ? 70 : 80;
+  const confluenceThreshold =
+    regimeResult.regime === "ranging" ? 78 : regimeResult.adx >= 25 ? 70 : 75;
   details.push({
     name: "Market Regime",
     found: true,
     score: 0,
     maxScore: 0,
-    description: `Trending (ADX ${regimeResult.adx})${regimeResult.adx < 25 ? " - weak, require 80+ confluence" : ""}`,
+    description:
+      regimeResult.regime === "ranging"
+        ? `Ranging (ADX ${regimeResult.adx}) - relaxed mode: require 78+ confluence`
+        : `Trending (ADX ${regimeResult.adx})${regimeResult.adx < 25 ? " - weak, require 75+ confluence" : ""}`,
   });
 
   // 1. Supply & Demand Zones (25 points)
@@ -240,8 +248,10 @@ export function analyzeSymbol(
     description: candleResult.description,
   });
 
-  // Critical: confluence threshold met + candle confirmation required
-  const tradeable = totalScore >= confluenceThreshold && candleResult.confirmed;
+  // Trade if threshold met AND (candle confirmed OR confluence is very strong)
+  const tradeable =
+    totalScore >= confluenceThreshold &&
+    (candleResult.confirmed || totalScore >= 75);
 
   if (!tradeable) {
     return { signal: null, details, totalScore, tradeable };
