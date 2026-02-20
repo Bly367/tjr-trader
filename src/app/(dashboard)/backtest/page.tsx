@@ -244,7 +244,25 @@ export default function BacktestPage() {
                       <XAxis dataKey="barIndex" />
                       <YAxis />
                       <Tooltip formatter={(v: number | undefined) => [`$${Number(v ?? 0).toFixed(2)}`, "Equity"]} />
-                      <Line type="monotone" dataKey="equity" stroke="hsl(var(--primary))" strokeWidth={2} dot={false} />
+                      <Line
+                        type="monotone"
+                        dataKey="equity"
+                        stroke="hsl(var(--primary))"
+                        strokeWidth={2}
+                        connectNulls
+                        dot={{
+                          r: 2.5,
+                          strokeWidth: 1.5,
+                          stroke: "hsl(var(--primary))",
+                          fill: "hsl(var(--background))",
+                        }}
+                        activeDot={{
+                          r: 6,
+                          strokeWidth: 2,
+                          stroke: "hsl(var(--background))",
+                          fill: "hsl(var(--primary))",
+                        }}
+                      />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
