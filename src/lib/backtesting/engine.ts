@@ -150,6 +150,9 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
   }
 
   const hourlyBars = downSampleToHourly(bars5m);
+  const bars5mTs = bars5m.map((b) => new Date(b.timestamp).getTime());
+  const bars15mTs = bars15m.map((b) => new Date(b.timestamp).getTime());
+  const hourlyTs = hourlyBars.map((b) => new Date(b.timestamp).getTime());
   const trades: SimulatedTrade[] = [];
   let inPosition = false;
   let positionSide: "buy" | "sell" | null = null;
@@ -160,6 +163,11 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
   let positionBarIndex = 0;
 
   const minLookback = 100;
+  const intradayLookback = 800; // Cap analysis window for long-range performance.
+  const fifteenLookback = 300;
+  const hourlyLookback = 300;
+  let fifteenIdx = -1;
+  let hourlyIdx = -1;
 
   for (let i = minLookback; i < bars5m.length; i++) {
     if (inPosition && positionSignal) {
@@ -172,10 +180,17 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
         positionTP
       );
 
-      const pnl =
+      const denom =
         positionSide === "buy"
-          ? (exit.exitPrice - positionEntry) * (riskAmount / (positionEntry - positionSL))
-          : (positionEntry - exit.exitPrice) * (riskAmount / (positionSL - positionEntry));
+          ? positionEntry - positionSL
+          : positionSL - positionEntry;
+      const pnlRaw =
+        Math.abs(denom) > 0.000001
+          ? (positionSide === "buy"
+              ? (exit.exitPrice - positionEntry) * (riskAmount / denom)
+              : (positionEntry - exit.exitPrice) * (riskAmount / denom))
+          : 0;
+      const pnl = Number.isFinite(pnlRaw) ? pnlRaw : 0;
 
       const riskPerShare = Math.abs(positionEntry - positionSL);
       const rMult =
@@ -207,13 +222,24 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
       continue;
     }
 
-    const intradaySlice = bars5m.slice(0, i + 1);
-    const hourlySlice = hourlyBars.filter(
-      (h) => new Date(h.timestamp) <= new Date(bars5m[i].timestamp)
-    );
-    const fifteenMinSlice = bars15m.filter(
-      (b) => new Date(b.timestamp) <= new Date(bars5m[i].timestamp)
-    );
+    const currentTs = bars5mTs[i];
+    while (hourlyIdx + 1 < hourlyTs.length && hourlyTs[hourlyIdx + 1] <= currentTs) {
+      hourlyIdx++;
+    }
+    while (fifteenIdx + 1 < bars15mTs.length && bars15mTs[fifteenIdx + 1] <= currentTs) {
+      fifteenIdx++;
+    }
+
+    const intradayStart = Math.max(0, i - intradayLookback + 1);
+    const intradaySlice = bars5m.slice(intradayStart, i + 1);
+    const hourlySlice =
+      hourlyIdx >= 0
+        ? hourlyBars.slice(Math.max(0, hourlyIdx - hourlyLookback + 1), hourlyIdx + 1)
+        : [];
+    const fifteenMinSlice =
+      fifteenIdx >= 0
+        ? bars15m.slice(Math.max(0, fifteenIdx - fifteenLookback + 1), fifteenIdx + 1)
+        : [];
 
     const currentPrice = bars5m[i].close;
     const analysis = analyzeSymbol(
@@ -249,21 +275,31 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
   let equity = initialCapital;
   let peak = initialCapital;
   let maxDrawdown = 0;
-  const equityCurve: { barIndex: number; equity: number }[] = [];
+  const equityCurve: { barIndex: number; equity: number }[] = [
+    { barIndex: minLookback, equity: initialCapital },
+  ];
 
-  let tradeIdx = 0;
-  for (let i = minLookback; i < bars5m.length; i++) {
-    while (tradeIdx < trades.length && trades[tradeIdx].entryBarIndex + trades[tradeIdx].barsHeld <= i) {
-      const t = trades[tradeIdx];
-      equity += t.pnl;
-      peak = Math.max(peak, equity);
-      maxDrawdown = Math.max(maxDrawdown, peak - equity);
-      tradeIdx++;
-    }
-    if (i % 20 === 0) {
-      equityCurve.push({ barIndex: i, equity });
-    }
+  for (const t of trades) {
+    const tradePnl = Number.isFinite(t.pnl) ? t.pnl : 0;
+    equity += tradePnl;
+    peak = Math.max(peak, equity);
+    maxDrawdown = Math.max(maxDrawdown, peak - equity);
+    equityCurve.push({
+      barIndex: t.entryBarIndex + t.barsHeld,
+      equity,
+    });
   }
+
+  const finalBarIndex = Math.max(minLookback, bars5m.length - 1);
+  if (equityCurve[equityCurve.length - 1]?.barIndex !== finalBarIndex) {
+    equityCurve.push({ barIndex: finalBarIndex, equity });
+  }
+
+  const maxCurvePoints = 300;
+  const equityCurveSampled =
+    equityCurve.length <= maxCurvePoints
+      ? equityCurve
+      : equityCurve.filter((_, idx) => idx % Math.ceil(equityCurve.length / maxCurvePoints) === 0);
 
   return {
     trades,
@@ -276,7 +312,7 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
     maxDrawdownPercent: initialCapital > 0 ? (maxDrawdown / initialCapital) * 100 : 0,
     profitFactor,
     avgRR,
-    equityCurve: equityCurve.filter((_, idx) => idx % 10 === 0),
+    equityCurve: equityCurveSampled,
     barsLoaded5m: bars5m.length,
     barsLoaded15m: bars15m.length,
   };
