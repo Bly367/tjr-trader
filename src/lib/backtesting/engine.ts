@@ -48,6 +48,8 @@ export interface BacktestResult {
   profitFactor: number;
   avgRR: number;
   equityCurve: { barIndex: number; equity: number }[];
+  barsLoaded5m: number;
+  barsLoaded15m: number;
 }
 
 function downSampleToHourly(bars: Bar[]): Bar[] {
@@ -142,6 +144,8 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
       profitFactor: 0,
       avgRR: 0,
       equityCurve: [],
+      barsLoaded5m: bars5m.length,
+      barsLoaded15m: bars15m.length,
     };
   }
 
@@ -273,5 +277,7 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
     profitFactor,
     avgRR,
     equityCurve: equityCurve.filter((_, idx) => idx % 10 === 0),
+    barsLoaded5m: bars5m.length,
+    barsLoaded15m: bars15m.length,
   };
 }

@@ -165,6 +165,22 @@ export default function BacktestPage() {
 
       {result && (
         <>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                Data Loaded
+              </CardTitle>
+              <CardDescription>
+                {symbol} from {startDate} to {endDate}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="text-sm">
+              <span className="font-medium">{result.barsLoaded5m.toLocaleString()}</span> 5m bars
+              {" · "}
+              <span className="font-medium">{result.barsLoaded15m.toLocaleString()}</span> 15m bars
+            </CardContent>
+          </Card>
+
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
             <Card>
               <CardHeader className="pb-2">
