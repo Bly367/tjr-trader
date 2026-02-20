@@ -117,13 +117,16 @@ async function getLastClosedTradeForSymbol(
   return data as { symbol: string; closed_at: string } | null;
 }
 
-async function getAccountBalance(
+async function getAccountInfo(
   apiKey: string | undefined,
   secretKey: string | undefined
-): Promise<number> {
+): Promise<{ balance: number; buyingPower: number }> {
   const { getAccount } = await import("@/lib/alpaca/client");
   const account = await getAccount(apiKey, secretKey);
-  return parseFloat(account.equity);
+  return {
+    balance: parseFloat(account.equity),
+    buyingPower: parseFloat(account.buying_power),
+  };
 }
 
 async function logDecision(
@@ -228,12 +231,13 @@ export async function runAutoScan(): Promise<AutoScanResult> {
       continue;
     }
 
-    let accountBalance = 0;
+    let accountInfo: { balance: number; buyingPower: number };
     try {
-      accountBalance = await getAccountBalance(userApiKey, userSecretKey);
+      accountInfo = await getAccountInfo(userApiKey, userSecretKey);
     } catch {
       continue;
     }
+    const accountBalance = accountInfo.balance;
 
     // Sync trade statuses from Alpaca before counting (critical for daily loss stop)
     await syncTradeStatuses(user.user_id, userApiKey, userSecretKey, user.is_paper_trading);
@@ -263,131 +267,126 @@ export async function runAutoScan(): Promise<AutoScanResult> {
       sessionEnd: toTime(user.auto_session_end),
     };
 
-    for (const symbol of symbols) {
-      scanned++;
+    const BATCH_SIZE = 4;
+    for (let i = 0; i < symbols.length; i += BATCH_SIZE) {
+      const batch = symbols.slice(i, i + BATCH_SIZE);
 
-      const lastTrade = await getLastClosedTradeForSymbol(user.user_id, symbol);
+      const batchResults = await Promise.allSettled(
+        batch.map(async (symbol) => {
+          scanned++;
 
-      const riskCheck = checkRiskGovernance(riskConfig, {
-        userId: user.user_id,
-        symbol,
-        riskAmount,
-        accountBalance,
-        todayTradeCount: todayCount,
-        todayRealizedPnl: todayPnl,
-        lastTradeBySymbol: lastTrade
-          ? { symbol: lastTrade.symbol, closedAt: lastTrade.closed_at }
-          : null,
-      });
+          const lastTrade = await getLastClosedTradeForSymbol(user.user_id, symbol);
 
-      if (!riskCheck.allowed) {
-        blocked++;
-        const actionMap: Record<string, ScanDecision["action"]> = {
-          max_trades: "blocked_daily_limit",
-          daily_loss: "blocked_daily_loss",
-          cooldown: "blocked_cooldown",
-          session: "blocked_session",
-          risk_percent: "blocked_risk",
-        };
-        const action = (riskCheck.reason && riskCheck.reason !== "ok" ? actionMap[riskCheck.reason] : null) ?? "blocked_risk";
-        decisions.push({
-          symbol,
-          action,
-          reason: riskCheck.message,
-        });
-        await logDecision(user.user_id, symbol, action, riskCheck.message);
-        continue;
-      }
+          const riskCheck = checkRiskGovernance(riskConfig, {
+            userId: user.user_id,
+            symbol,
+            riskAmount,
+            accountBalance,
+            todayTradeCount: todayCount,
+            todayRealizedPnl: todayPnl,
+            lastTradeBySymbol: lastTrade
+              ? { symbol: lastTrade.symbol, closedAt: lastTrade.closed_at }
+              : null,
+          });
 
-      const result = await analyzeAndPrepare(
-        symbol,
-        riskAmount,
-        rrRatio,
-        userApiKey,
-        userSecretKey
+          if (!riskCheck.allowed) {
+            blocked++;
+            const actionMap: Record<string, ScanDecision["action"]> = {
+              max_trades: "blocked_daily_limit",
+              daily_loss: "blocked_daily_loss",
+              cooldown: "blocked_cooldown",
+              session: "blocked_session",
+              risk_percent: "blocked_risk",
+            };
+            const action = (riskCheck.reason && riskCheck.reason !== "ok" ? actionMap[riskCheck.reason] : null) ?? "blocked_risk";
+            decisions.push({ symbol, action, reason: riskCheck.message });
+            await logDecision(user.user_id, symbol, action, riskCheck.message);
+            return;
+          }
+
+          let result: Awaited<ReturnType<typeof analyzeAndPrepare>>;
+          try {
+            result = await analyzeAndPrepare(
+              symbol,
+              riskAmount,
+              rrRatio,
+              userApiKey,
+              userSecretKey,
+              accountInfo
+            );
+          } catch (err) {
+            blocked++;
+            const msg = `Analysis error: ${err instanceof Error ? err.message : "Unknown"}`;
+            decisions.push({ symbol, action: "blocked_risk", reason: msg });
+            await logDecision(user.user_id, symbol, "blocked_risk", msg);
+            return;
+          }
+
+          if (!result.success || !result.trade) {
+            blocked++;
+            const score = result.reasoning?.length
+              ? result.reasoning.reduce(
+                  (s, r) => s + ((r.details as { score?: number })?.score ?? 0),
+                  0
+                )
+              : 0;
+            const action: ScanDecision["action"] = result.reasoning?.length
+              ? "blocked_confluence"
+              : "blocked_risk";
+            const reason = result.error || "No tradeable setup (no details)";
+            decisions.push({ symbol, action, reason, confluenceScore: score || undefined });
+            await logDecision(user.user_id, symbol, action, reason, score || undefined);
+            return;
+          }
+
+          tradeable++;
+
+          if (user.auto_dry_run) {
+            blocked++;
+            decisions.push({
+              symbol,
+              action: "blocked_dry_run",
+              reason: "Dry run: would execute",
+              confluenceScore: result.trade.confidence_score,
+            });
+            await logDecision(
+              user.user_id, symbol, "blocked_dry_run",
+              "Dry run: would execute", result.trade.confidence_score, { dryRun: true }
+            );
+            return;
+          }
+
+          const execResult = await executeTrade(result.trade, userApiKey, userSecretKey);
+
+          if (execResult.success && execResult.orderId) {
+            executed++;
+            await persistTrade(user.user_id, result.trade, execResult.orderId);
+            decisions.push({
+              symbol, action: "executed",
+              confluenceScore: result.trade.confidence_score,
+              details: { orderId: execResult.orderId },
+            });
+            await logDecision(
+              user.user_id, symbol, "executed", undefined,
+              result.trade.confidence_score, { orderId: execResult.orderId }
+            );
+          } else {
+            blocked++;
+            decisions.push({ symbol, action: "blocked_risk", reason: execResult.error });
+            await logDecision(user.user_id, symbol, "blocked_risk", execResult.error);
+          }
+        })
       );
 
-      if (!result.success || !result.trade) {
-        if (result.reasoning?.length) {
-          const score = result.reasoning.reduce(
-            (s, r) => s + ((r.details as { score?: number })?.score ?? 0),
-            0
-          );
+      for (const r of batchResults) {
+        if (r.status === "rejected") {
           blocked++;
           decisions.push({
-            symbol,
-            action: "blocked_confluence",
-            reason: result.error,
-            confluenceScore: score,
+            symbol: batch[batchResults.indexOf(r)] ?? "unknown",
+            action: "blocked_risk",
+            reason: `Unexpected: ${r.reason}`,
           });
-          await logDecision(
-            user.user_id,
-            symbol,
-            "blocked_confluence",
-            result.error,
-            score
-          );
         }
-        continue;
-      }
-
-      tradeable++;
-
-      if (user.auto_dry_run) {
-        blocked++;
-        decisions.push({
-          symbol,
-          action: "blocked_dry_run",
-          reason: "Dry run: would execute",
-          confluenceScore: result.trade.confidence_score,
-        });
-        await logDecision(
-          user.user_id,
-          symbol,
-          "blocked_dry_run",
-          "Dry run: would execute",
-          result.trade.confidence_score,
-          { dryRun: true }
-        );
-        continue;
-      }
-
-      const execResult = await executeTrade(
-        result.trade,
-        userApiKey,
-        userSecretKey
-      );
-
-      if (execResult.success && execResult.orderId) {
-        executed++;
-        await persistTrade(user.user_id, result.trade, execResult.orderId);
-        decisions.push({
-          symbol,
-          action: "executed",
-          confluenceScore: result.trade.confidence_score,
-          details: { orderId: execResult.orderId },
-        });
-        await logDecision(
-          user.user_id,
-          symbol,
-          "executed",
-          undefined,
-          result.trade.confidence_score,
-          { orderId: execResult.orderId }
-        );
-      } else {
-        blocked++;
-        decisions.push({
-          symbol,
-          action: "blocked_risk",
-          reason: execResult.error,
-        });
-        await logDecision(
-          user.user_id,
-          symbol,
-          "blocked_risk",
-          execResult.error
-        );
       }
     }
   }

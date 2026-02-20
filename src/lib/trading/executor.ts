@@ -31,13 +31,20 @@ export async function analyzeAndPrepare(
   riskAmount: number,
   rrRatio: number = 3.0,
   apiKey?: string,
-  secretKey?: string
+  secretKey?: string,
+  preloadedAccount?: { balance: number; buyingPower: number }
 ): Promise<ExecutionResult> {
   try {
-    // 1. Fetch account info
-    const account = await getAccount(apiKey, secretKey);
-    const accountBalance = parseFloat(account.equity);
-    const buyingPower = parseFloat(account.buying_power);
+    let accountBalance: number;
+    let buyingPower: number;
+    if (preloadedAccount) {
+      accountBalance = preloadedAccount.balance;
+      buyingPower = preloadedAccount.buyingPower;
+    } else {
+      const account = await getAccount(apiKey, secretKey);
+      accountBalance = parseFloat(account.equity);
+      buyingPower = parseFloat(account.buying_power);
+    }
 
     // 2. Fetch market data
     const now = new Date();
