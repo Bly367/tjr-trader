@@ -51,6 +51,34 @@ export default function BacktestPage() {
     return Number.isFinite(n) ? n.toFixed(digits) : "0.00";
   }
 
+  function renderDot(props: unknown) {
+    const p = props as { cx?: number; cy?: number; payload?: { barIndex?: number; equity?: number } };
+    return (
+      <circle
+        cx={p?.cx}
+        cy={p?.cy}
+        r={4.5}
+        stroke="#0f172a"
+        strokeWidth={2}
+        fill="#22c55e"
+      />
+    );
+  }
+
+  function renderActiveDot(props: unknown) {
+    const p = props as { cx?: number; cy?: number; payload?: { barIndex?: number; equity?: number } };
+    return (
+      <circle
+        cx={p?.cx}
+        cy={p?.cy}
+        r={8}
+        stroke="#0f172a"
+        strokeWidth={2.5}
+        fill="#f59e0b"
+      />
+    );
+  }
+
 
   async function handleRun() {
     setLoading(true);
@@ -248,20 +276,10 @@ export default function BacktestPage() {
                         type="monotone"
                         dataKey="equity"
                         stroke="hsl(var(--primary))"
-                        strokeWidth={2}
+                        strokeWidth={3}
                         connectNulls
-                        dot={{
-                          r: 2.5,
-                          strokeWidth: 1.5,
-                          stroke: "hsl(var(--primary))",
-                          fill: "hsl(var(--background))",
-                        }}
-                        activeDot={{
-                          r: 6,
-                          strokeWidth: 2,
-                          stroke: "hsl(var(--background))",
-                          fill: "hsl(var(--primary))",
-                        }}
+                        dot={renderDot}
+                        activeDot={renderActiveDot}
                       />
                     </LineChart>
                   </ResponsiveContainer>
