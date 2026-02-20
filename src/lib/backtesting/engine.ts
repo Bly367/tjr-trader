@@ -125,8 +125,8 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
   } = config;
 
   const [bars5m, bars15m] = await Promise.all([
-    getBars(symbol, "5Min", startDate, endDate, 5000, apiKey, secretKey),
-    getBars(symbol, "15Min", startDate, endDate, 2000, apiKey, secretKey),
+    getBars(symbol, "5Min", startDate, endDate, 0, apiKey, secretKey),
+    getBars(symbol, "15Min", startDate, endDate, 0, apiKey, secretKey),
   ]);
 
   if (bars5m.length < 100) {

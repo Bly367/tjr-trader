@@ -3,7 +3,7 @@ import { identifySupplyDemandZones, findNearestDemandZone, findNearestSupplyZone
 import { identifyOrderBlocks, findNearestBullishOB, findNearestBearishOB, isPriceAtOrderBlock } from "./order-blocks";
 import { identifyFairValueGaps, findNearestBullishFVG, findNearestBearishFVG } from "./fair-value-gaps";
 import { detectBreakOfStructure, isBOSAligned, getLatestBOS } from "./break-of-structure";
-import { determineDailyBias, isBiasAligned } from "./daily-bias";
+import { determineDailyBias } from "./daily-bias";
 import { detectCandleConfirmation } from "./candle-patterns";
 import { getMarketRegime } from "./regime-filter";
 import { calculateATR } from "@/lib/alpaca/market-data";
@@ -188,7 +188,6 @@ export function analyzeSymbol(
   totalScore += bosScore;
 
   const bosFound = bosFound5m || bosAligned15m;
-  const bosAlignedBullish = bosAlignedBullish5m;
   const bosAlignedBearish = bosAlignedBearish5m;
   details.push({
     name: "Break of Structure",

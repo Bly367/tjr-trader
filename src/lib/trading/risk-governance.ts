@@ -56,11 +56,6 @@ function isWithinSession(sessionStart: string, sessionEnd: string): boolean {
   return current >= sessionStart && current <= sessionEnd;
 }
 
-function parseTime(t: string): number {
-  const [h, m] = t.split(":").map(Number);
-  return h * 60 + m;
-}
-
 function minutesSince(timestamp: string): number {
   const then = new Date(timestamp).getTime();
   const now = Date.now();

@@ -22,8 +22,7 @@ export interface SyncResult {
 export async function syncTradeStatuses(
   userId: string,
   apiKey: string,
-  secretKey: string,
-  isPaper: boolean = true
+  secretKey: string
 ): Promise<SyncResult> {
   const supabase = createAdminClient();
   const result: SyncResult = { updated: 0, errors: [] };
@@ -43,8 +42,6 @@ export async function syncTradeStatuses(
       .in("status", ["pending", "open"]);
 
     if (!openTrades || openTrades.length === 0) return result;
-
-    const today = new Date().toISOString().split("T")[0];
 
     for (const trade of openTrades) {
       try {

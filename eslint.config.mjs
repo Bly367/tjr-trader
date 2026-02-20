@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated local IDE artifacts should not be linted.
+    ".cursor/**",
   ]),
 ]);
 

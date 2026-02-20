@@ -37,7 +37,7 @@ export default function DashboardPage() {
       }
 
       setError(null);
-    } catch (err) {
+    } catch {
       setError("Failed to load dashboard data. Check your API keys in Settings.");
     } finally {
       setLoading(false);

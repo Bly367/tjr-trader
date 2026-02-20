@@ -79,7 +79,7 @@ export default function TradePage() {
         );
         toast.error(data.error || "No tradeable setup found");
       }
-    } catch (err) {
+    } catch {
       setError("Failed to analyze. Check your connection and API keys.");
       toast.error("Analysis request failed");
     } finally {
@@ -111,7 +111,7 @@ export default function TradePage() {
       } else {
         toast.error(data.error || "Execution failed");
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to execute trade");
     } finally {
       setExecuting(false);

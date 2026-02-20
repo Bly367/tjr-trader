@@ -22,20 +22,22 @@ interface TradeDetailProps {
 
 export function TradeDetail({ trade, open, onClose }: TradeDetailProps) {
   const [reasoning, setReasoning] = useState<TradeReasoning[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loadedTradeId, setLoadedTradeId] = useState<string | null>(null);
 
   useEffect(() => {
     if (trade && open) {
-      setLoading(true);
       fetch(`/api/reasoning?trade_id=${trade.id}`)
         .then((res) => res.json())
         .then((data) => {
+          setLoadedTradeId(trade.id);
           if (Array.isArray(data)) {
             setReasoning(data);
           }
         })
-        .catch(() => setReasoning([]))
-        .finally(() => setLoading(false));
+        .catch(() => {
+          setLoadedTradeId(trade.id);
+          setReasoning([]);
+        });
     }
   }, [trade, open]);
 
@@ -44,6 +46,7 @@ export function TradeDetail({ trade, open, onClose }: TradeDetailProps) {
   const riskPerShare = Math.abs(trade.entry_price - trade.stop_loss);
   const rewardPerShare = Math.abs(trade.take_profit - trade.entry_price);
   const actualRR = riskPerShare > 0 ? rewardPerShare / riskPerShare : 0;
+  const loading = open && !!trade && loadedTradeId !== trade.id;
 
   return (
     <Dialog open={open} onOpenChange={onClose}>

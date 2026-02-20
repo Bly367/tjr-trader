@@ -24,32 +24,47 @@ export async function getBars(
   apiKey?: string,
   secretKey?: string
 ): Promise<Bar[]> {
-  const params = new URLSearchParams({
-    timeframe,
-    start,
-    limit: limit.toString(),
-    adjustment: "split",
-    feed: "iex",
-  });
+  const allBars: AlpacaBar[] = [];
+  let pageToken: string | null = null;
+  const fetchAll = limit <= 0;
+  const maxPerPage = 1000;
 
-  if (end) {
-    params.set("end", end);
-  }
+  do {
+    const remaining = fetchAll ? maxPerPage : Math.max(limit - allBars.length, 0);
+    if (!fetchAll && remaining <= 0) break;
 
-  const url = `${DATA_BASE_URL}/v2/stocks/${symbol}/bars?${params}`;
-  const response = await fetch(url, {
-    headers: getHeaders(apiKey, secretKey),
-  });
+    const params = new URLSearchParams({
+      timeframe,
+      start,
+      limit: Math.min(remaining || maxPerPage, maxPerPage).toString(),
+      adjustment: "split",
+      feed: "iex",
+    });
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Market data error (${response.status}): ${errorText}`);
-  }
+    if (end) {
+      params.set("end", end);
+    }
+    if (pageToken) {
+      params.set("page_token", pageToken);
+    }
 
-  const data = await response.json();
-  const bars: AlpacaBar[] = data.bars || [];
+    const url = `${DATA_BASE_URL}/v2/stocks/${symbol}/bars?${params}`;
+    const response = await fetch(url, {
+      headers: getHeaders(apiKey, secretKey),
+    });
 
-  return bars.map(alpacaBarToBar);
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Market data error (${response.status}): ${errorText}`);
+    }
+
+    const data = await response.json();
+    const bars: AlpacaBar[] = data.bars || [];
+    allBars.push(...bars);
+    pageToken = data.next_page_token ?? null;
+  } while (pageToken);
+
+  return (fetchAll ? allBars : allBars.slice(0, limit)).map(alpacaBarToBar);
 }
 
 export async function getLatestQuote(

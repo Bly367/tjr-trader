@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
@@ -23,12 +22,10 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
-import type { UserSettings } from "@/types/trade";
 
 const DEFAULT_WATCHLIST = ["AAPL", "MSFT", "TSLA", "NVDA", "SPY"];
 
 export default function SettingsPage() {
-  const [settings, setSettings] = useState<UserSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testingConnection, setTestingConnection] = useState(false);
@@ -67,7 +64,6 @@ export default function SettingsPage() {
         .single();
 
       if (data) {
-        setSettings(data);
         setAlpacaApiKey(data.alpaca_api_key || "");
         setAlpacaSecretKey(data.alpaca_secret_key || "");
         setIsPaperTrading(data.is_paper_trading);

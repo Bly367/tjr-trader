@@ -23,6 +23,23 @@ export interface AutoScanResult {
   executed: number;
   blocked: number;
   decisions: ScanDecision[];
+  diagnostics?: SymbolDiagnostic[];
+}
+
+export interface AutoScanOptions {
+  diagnostics?: boolean;
+  forceDryRun?: boolean;
+  skipPositionManagement?: boolean;
+}
+
+export interface SymbolDiagnostic {
+  userId: string;
+  symbol: string;
+  action: ScanDecision["action"];
+  stage: "risk" | "analysis" | "execution";
+  reason?: string;
+  confluenceScore?: number;
+  elapsedMs: number;
 }
 
 export interface ScanDecision {
@@ -201,8 +218,9 @@ async function persistTrade(
   }
 }
 
-export async function runAutoScan(): Promise<AutoScanResult> {
+export async function runAutoScan(options: AutoScanOptions = {}): Promise<AutoScanResult> {
   const decisions: ScanDecision[] = [];
+  const diagnostics: SymbolDiagnostic[] = [];
   let scanned = 0;
   let tradeable = 0;
   let executed = 0;
@@ -211,13 +229,27 @@ export async function runAutoScan(): Promise<AutoScanResult> {
   const engineEnabled = await getEngineEnabled();
   if (!engineEnabled) {
     await updateEngineState("Engine disabled (kill switch)");
-    return { scanned: 0, tradeable: 0, executed: 0, blocked: 0, decisions: [] };
+    return {
+      scanned: 0,
+      tradeable: 0,
+      executed: 0,
+      blocked: 0,
+      decisions: [],
+      ...(options.diagnostics ? { diagnostics } : {}),
+    };
   }
 
   const users = await getUsersWithAutoMode();
   if (users.length === 0) {
     await updateEngineState("No users with auto mode enabled");
-    return { scanned: 0, tradeable: 0, executed: 0, blocked: 0, decisions: [] };
+    return {
+      scanned: 0,
+      tradeable: 0,
+      executed: 0,
+      blocked: 0,
+      decisions: [],
+      ...(options.diagnostics ? { diagnostics } : {}),
+    };
   }
 
   const apiKey = process.env.ALPACA_API_KEY;
@@ -239,11 +271,12 @@ export async function runAutoScan(): Promise<AutoScanResult> {
     }
     const accountBalance = accountInfo.balance;
 
-    // Sync trade statuses from Alpaca before counting (critical for daily loss stop)
-    await syncTradeStatuses(user.user_id, userApiKey, userSecretKey, user.is_paper_trading);
-
-    // Manage open positions: breakeven at 1R, trail at 2R
-    await manageOpenTrades(user.user_id, userApiKey, userSecretKey, user.is_paper_trading);
+    if (!options.skipPositionManagement) {
+      // Sync trade statuses from Alpaca before counting (critical for daily loss stop)
+      await syncTradeStatuses(user.user_id, userApiKey, userSecretKey);
+      // Manage open positions: breakeven at 1R, trail at 2R
+      await manageOpenTrades(user.user_id, userApiKey, userSecretKey, user.is_paper_trading);
+    }
 
     const todayCount = await getTodayTradeCount(user.user_id);
     const todayPnl = await getTodayRealizedPnl(user.user_id);
@@ -274,6 +307,7 @@ export async function runAutoScan(): Promise<AutoScanResult> {
       const batchResults = await Promise.allSettled(
         batch.map(async (symbol) => {
           scanned++;
+          const symbolStartMs = Date.now();
 
           const lastTrade = await getLastClosedTradeForSymbol(user.user_id, symbol);
 
@@ -301,6 +335,16 @@ export async function runAutoScan(): Promise<AutoScanResult> {
             const action = (riskCheck.reason && riskCheck.reason !== "ok" ? actionMap[riskCheck.reason] : null) ?? "blocked_risk";
             decisions.push({ symbol, action, reason: riskCheck.message });
             await logDecision(user.user_id, symbol, action, riskCheck.message);
+            if (options.diagnostics) {
+              diagnostics.push({
+                userId: user.user_id,
+                symbol,
+                action,
+                stage: "risk",
+                reason: riskCheck.message,
+                elapsedMs: Date.now() - symbolStartMs,
+              });
+            }
             return;
           }
 
@@ -319,6 +363,16 @@ export async function runAutoScan(): Promise<AutoScanResult> {
             const msg = `Analysis error: ${err instanceof Error ? err.message : "Unknown"}`;
             decisions.push({ symbol, action: "blocked_risk", reason: msg });
             await logDecision(user.user_id, symbol, "blocked_risk", msg);
+            if (options.diagnostics) {
+              diagnostics.push({
+                userId: user.user_id,
+                symbol,
+                action: "blocked_risk",
+                stage: "analysis",
+                reason: msg,
+                elapsedMs: Date.now() - symbolStartMs,
+              });
+            }
             return;
           }
 
@@ -336,12 +390,23 @@ export async function runAutoScan(): Promise<AutoScanResult> {
             const reason = result.error || "No tradeable setup (no details)";
             decisions.push({ symbol, action, reason, confluenceScore: score || undefined });
             await logDecision(user.user_id, symbol, action, reason, score || undefined);
+            if (options.diagnostics) {
+              diagnostics.push({
+                userId: user.user_id,
+                symbol,
+                action,
+                stage: "analysis",
+                reason,
+                confluenceScore: score || undefined,
+                elapsedMs: Date.now() - symbolStartMs,
+              });
+            }
             return;
           }
 
           tradeable++;
 
-          if (user.auto_dry_run) {
+          if (user.auto_dry_run || options.forceDryRun) {
             blocked++;
             decisions.push({
               symbol,
@@ -353,6 +418,17 @@ export async function runAutoScan(): Promise<AutoScanResult> {
               user.user_id, symbol, "blocked_dry_run",
               "Dry run: would execute", result.trade.confidence_score, { dryRun: true }
             );
+            if (options.diagnostics) {
+              diagnostics.push({
+                userId: user.user_id,
+                symbol,
+                action: "blocked_dry_run",
+                stage: "execution",
+                reason: "Dry run: would execute",
+                confluenceScore: result.trade.confidence_score,
+                elapsedMs: Date.now() - symbolStartMs,
+              });
+            }
             return;
           }
 
@@ -370,24 +446,54 @@ export async function runAutoScan(): Promise<AutoScanResult> {
               user.user_id, symbol, "executed", undefined,
               result.trade.confidence_score, { orderId: execResult.orderId }
             );
+            if (options.diagnostics) {
+              diagnostics.push({
+                userId: user.user_id,
+                symbol,
+                action: "executed",
+                stage: "execution",
+                confluenceScore: result.trade.confidence_score,
+                elapsedMs: Date.now() - symbolStartMs,
+              });
+            }
           } else {
             blocked++;
             decisions.push({ symbol, action: "blocked_risk", reason: execResult.error });
             await logDecision(user.user_id, symbol, "blocked_risk", execResult.error);
+            if (options.diagnostics) {
+              diagnostics.push({
+                userId: user.user_id,
+                symbol,
+                action: "blocked_risk",
+                stage: "execution",
+                reason: execResult.error,
+                elapsedMs: Date.now() - symbolStartMs,
+              });
+            }
           }
         })
       );
 
-      for (const r of batchResults) {
+      batchResults.forEach((r, idx) => {
         if (r.status === "rejected") {
           blocked++;
           decisions.push({
-            symbol: batch[batchResults.indexOf(r)] ?? "unknown",
+            symbol: batch[idx] ?? "unknown",
             action: "blocked_risk",
             reason: `Unexpected: ${r.reason}`,
           });
+          if (options.diagnostics) {
+            diagnostics.push({
+              userId: user.user_id,
+              symbol: batch[idx] ?? "unknown",
+              action: "blocked_risk",
+              stage: "analysis",
+              reason: `Unexpected: ${r.reason}`,
+              elapsedMs: 0,
+            });
+          }
         }
-      }
+      });
     }
   }
 
@@ -404,5 +510,6 @@ export async function runAutoScan(): Promise<AutoScanResult> {
     executed,
     blocked,
     decisions,
+    ...(options.diagnostics ? { diagnostics } : {}),
   };
 }
