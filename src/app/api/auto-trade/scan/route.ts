@@ -4,8 +4,8 @@
  * Triggers one auto-trading scan cycle.
  *
  * Authentication (either is sufficient):
- *   - Bearer token matching CRON_SECRET env var  → used by Vercel/GitHub Actions cron
- *   - Valid Supabase session cookie               → used by authenticated browser users
+ *   - x-cron-secret header or Authorization: Bearer matching CRON_SECRET  → cron-job.org / Vercel cron
+ *   - Valid Supabase session cookie                                       → authenticated browser users
  *
  * Query params (GET or POST):
  *   simulateSessionEt=HH:MM  Override ET wall clock for session-window testing only.
@@ -96,9 +96,12 @@ async function handleScan(request: NextRequest): Promise<NextResponse> {
   }
 
   // ── Auth ─────────────────────────────────────────────────────────────────
+  // Accept either x-cron-secret (cron-job.org) or Authorization: Bearer (Vercel cron)
+  const headerSecret = request.headers.get("x-cron-secret")?.trim();
   const bearerToken = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  const cronToken = headerSecret ?? bearerToken ?? null;
   const cronSecret = process.env.CRON_SECRET;
-  const hasValidCron = !!(cronSecret && bearerToken === cronSecret);
+  const hasValidCron = !!(cronSecret && cronToken === cronSecret);
 
   // Only check session auth if cron auth failed (saves a DB round-trip on cron calls)
   const hasAuth = hasValidCron
@@ -117,7 +120,7 @@ async function handleScan(request: NextRequest): Promise<NextResponse> {
 
   if (!hasValidCron && !hasAuth) {
     autoLog.warn("SCAN_ABORT", "Unauthorized scan request rejected", {
-      hasBearerToken: !!bearerToken,
+      hasCronToken: !!cronToken,
       cronSecretConfigured: !!cronSecret,
     });
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
