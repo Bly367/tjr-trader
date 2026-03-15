@@ -44,6 +44,7 @@ export default function AutoTradingPage() {
   const [loading, setLoading] = useState(true);
   const [toggling, setToggling] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [debugSession, setDebugSession] = useState<Record<string, unknown> | null>(null);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -96,13 +97,15 @@ export default function AutoTradingPage() {
     }
   }
 
-  async function handleScan() {
+  async function handleScan(simulateEt?: string) {
     setScanning(true);
     try {
-      const res = await fetch("/api/auto-trade/scan", { method: "POST" });
+      const url = simulateEt ? `/api/auto-trade/scan?simulateSessionEt=${encodeURIComponent(simulateEt)}` : "/api/auto-trade/scan";
+      const res = await fetch(url, { method: "POST" });
       const data = await res.json();
       if (res.ok && data.success) {
-        toast.success(`Scan complete: ${data.scanned} scanned, ${data.executed} executed, ${data.blocked} blocked`);
+        const suffix = simulateEt ? ` (simulated ${simulateEt} ET)` : "";
+        toast.success(`Scan complete: ${data.scanned} scanned, ${data.executed} executed, ${data.blocked} blocked${suffix}`);
         await Promise.all([loadStatus(), loadDecisions()]);
       } else {
         toast.error(data.error || "Scan failed");
@@ -111,6 +114,21 @@ export default function AutoTradingPage() {
       toast.error("Scan failed");
     } finally {
       setScanning(false);
+    }
+  }
+
+  async function handleDebugSession(simulateEt?: string) {
+    try {
+      const url = simulateEt ? `/api/auto-trade/debug-session?simulateEt=${encodeURIComponent(simulateEt)}` : "/api/auto-trade/debug-session";
+      const res = await fetch(url);
+      const data = await res.json();
+      if (res.ok) {
+        setDebugSession(data);
+      } else {
+        toast.error("Debug session failed");
+      }
+    } catch {
+      toast.error("Debug session failed");
     }
   }
 
@@ -169,7 +187,7 @@ export default function AutoTradingPage() {
               <p>Last scan: {status.lastScanAt ? new Date(status.lastScanAt).toLocaleString() : "Never"}</p>
               <p>Last decision: {status.lastDecision || "—"}</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 variant={status.enabled ? "destructive" : "default"}
                 onClick={handleToggle}
@@ -177,10 +195,32 @@ export default function AutoTradingPage() {
               >
                 {toggling ? "..." : status.enabled ? "Stop Engine" : "Start Engine"}
               </Button>
-              <Button variant="outline" onClick={handleScan} disabled={scanning}>
+              <Button variant="outline" onClick={() => handleScan()} disabled={scanning}>
                 {scanning ? "Scanning..." : "Run Scan Now"}
               </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleScan("14:30")}
+                disabled={scanning}
+                title="Simulate 2:30 PM ET (market hours) for session check"
+              >
+                Scan (sim 2:30 ET)
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => handleDebugSession()}
+                title="See current session check values"
+              >
+                Debug Session
+              </Button>
             </div>
+            {debugSession && (
+              <pre className="text-xs bg-muted p-3 rounded overflow-auto max-h-40">
+                {JSON.stringify(debugSession, null, 2)}
+              </pre>
+            )}
           </CardContent>
         </Card>
 

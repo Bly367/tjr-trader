@@ -1,21 +1,35 @@
 /**
  * Risk Governance
  *
- * Enforces hard limits before any auto-execution:
- * - Max risk per trade (1%)
- * - Max trades per day
- * - Daily realized loss stop
- * - Per-symbol cooldown
- * - Session window (NY hours)
+ * Enforces hard limits before any auto-execution. Checks run in this order
+ * (fail-fast — most likely to trip at top):
+ *
+ *   1. Session window (outside market hours → skip immediately)
+ *   2. Max trades per day
+ *   3. Daily realized loss stop
+ *   4. Per-symbol cooldown
+ *   5. Risk % per trade
+ *
+ * The session check is intentionally first: if it's outside the allowed
+ * window there is no point evaluating any of the subsequent guards.
+ *
+ * All time logic is delegated to market-session.ts; no inline Intl calls here.
  */
+
+import { getSessionContext, normalizeHhmm } from "./market-session";
+import { autoLog } from "./logger";
 
 export interface RiskGovernanceConfig {
   maxRiskPercentPerTrade: number;
   maxTradesPerDay: number;
   dailyLossStopPercent: number;
   symbolCooldownMinutes: number;
-  sessionStart: string; // "HH:mm"
-  sessionEnd: string;   // "HH:mm"
+  /** "HH:mm" – already normalised by caller */
+  sessionStart: string;
+  /** "HH:mm" – already normalised by caller */
+  sessionEnd: string;
+  /** Debug only: override ET wall clock (e.g. "14:30"). Never set in production. */
+  _debugSimulateEt?: string;
 }
 
 export interface RiskCheckInput {
@@ -30,60 +44,92 @@ export interface RiskCheckInput {
 
 export interface RiskCheckResult {
   allowed: boolean;
-  reason?: "ok" | "max_trades" | "daily_loss" | "cooldown" | "session" | "risk_percent";
+  reason: "ok" | "session" | "max_trades" | "daily_loss" | "cooldown" | "risk_percent";
   message: string;
 }
 
-const NY_TIMEZONE = "America/New_York";
+// ---------------------------------------------------------------------------
+// Public helpers (used by debug endpoint)
+// ---------------------------------------------------------------------------
 
-function isWithinSession(sessionStart: string, sessionEnd: string): boolean {
-  const now = new Date();
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: NY_TIMEZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-  const parts = formatter.formatToParts(now);
-  const hour = parts.find((p) => p.type === "hour")?.value ?? "00";
-  const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
-  const current = `${hour}:${minute}`;
-
-  // Handle overnight session (e.g. 21:00 - 04:00)
-  if (sessionStart > sessionEnd) {
-    return current >= sessionStart || current <= sessionEnd;
-  }
-  return current >= sessionStart && current <= sessionEnd;
+/**
+ * Returns session-window debug context.
+ * Delegates entirely to market-session.getSessionContext.
+ * Kept for backwards-compatibility with the debug-session route.
+ */
+export function getSessionDebugInfo(
+  sessionStart: string,
+  sessionEnd: string,
+  options?: { simulateEt?: string }
+) {
+  const ctx = getSessionContext(sessionStart, sessionEnd, options);
+  return {
+    nowUtcIso: ctx.utcIso,
+    currentEt: ctx.etHhmm,
+    sessionStart: ctx.sessionStart,
+    sessionEnd: ctx.sessionEnd,
+    inWindow: ctx.inSessionWindow,
+    hour: ctx.etHhmm.split(":")[0],
+    minute: ctx.etHhmm.split(":")[1],
+    marketOpen: ctx.marketOpen,
+    ...(ctx.simulated ? { simulated: true } : {}),
+  };
 }
 
-function minutesSince(timestamp: string): number {
-  const then = new Date(timestamp).getTime();
-  const now = Date.now();
-  return (now - then) / (1000 * 60);
+// ---------------------------------------------------------------------------
+// Internal helpers
+// ---------------------------------------------------------------------------
+
+function minutesSince(isoTimestamp: string): number {
+  return (Date.now() - new Date(isoTimestamp).getTime()) / 60_000;
 }
+
+// ---------------------------------------------------------------------------
+// Main check
+// ---------------------------------------------------------------------------
 
 export function checkRiskGovernance(
   config: RiskGovernanceConfig,
   input: RiskCheckInput
 ): RiskCheckResult {
-  const riskPercent = (input.riskAmount / input.accountBalance) * 100;
+  const normStart = normalizeHhmm(config.sessionStart);
+  const normEnd = normalizeHhmm(config.sessionEnd);
 
-  if (riskPercent > config.maxRiskPercentPerTrade) {
+  // 1. Session window — checked first; no point running other guards off-hours
+  const sessionCtx = getSessionContext(normStart, normEnd, {
+    ...(config._debugSimulateEt ? { simulateEt: config._debugSimulateEt } : {}),
+  });
+
+  autoLog.info("SESSION_CHECK", `Session window check for ${input.symbol}`, {
+    userId: input.userId,
+    symbol: input.symbol,
+    utcTime: sessionCtx.utcIso,
+    etTime: sessionCtx.etHhmm,
+    sessionStart: sessionCtx.sessionStart,
+    sessionEnd: sessionCtx.sessionEnd,
+    inSessionWindow: sessionCtx.inSessionWindow,
+    marketOpen: sessionCtx.marketOpen,
+    simulated: sessionCtx.simulated,
+  });
+
+  if (!sessionCtx.inSessionWindow) {
     return {
       allowed: false,
-      reason: "risk_percent",
-      message: `Risk ${riskPercent.toFixed(2)}% exceeds max ${config.maxRiskPercentPerTrade}% per trade.`,
+      reason: "session",
+      message: `Outside session window (${normStart}–${normEnd} ET). Current ET: ${sessionCtx.etHhmm}.`,
     };
   }
 
+  // 2. Max trades per day
   if (input.todayTradeCount >= config.maxTradesPerDay) {
     return {
       allowed: false,
       reason: "max_trades",
-      message: `Max ${config.maxTradesPerDay} trades/day reached (${input.todayTradeCount}).`,
+      message: `Max ${config.maxTradesPerDay} trades/day reached (${input.todayTradeCount} today).`,
     };
   }
 
+  // 3. Daily realized loss stop
   const dailyLossPercent =
     input.accountBalance > 0
       ? (Math.abs(Math.min(0, input.todayRealizedPnl)) / input.accountBalance) * 100
@@ -93,26 +139,34 @@ export function checkRiskGovernance(
     return {
       allowed: false,
       reason: "daily_loss",
-      message: `Daily loss stop triggered (${dailyLossPercent.toFixed(2)}% >= ${config.dailyLossStopPercent}%).`,
+      message: `Daily loss stop triggered: ${dailyLossPercent.toFixed(2)}% ≥ ${config.dailyLossStopPercent}% limit (P&L: $${input.todayRealizedPnl.toFixed(2)}).`,
     };
   }
 
+  // 4. Per-symbol cooldown
   if (input.lastTradeBySymbol?.symbol === input.symbol) {
-    const mins = minutesSince(input.lastTradeBySymbol.closedAt);
-    if (mins < config.symbolCooldownMinutes) {
+    const elapsed = minutesSince(input.lastTradeBySymbol.closedAt);
+    const remaining = config.symbolCooldownMinutes - elapsed;
+    if (remaining > 0) {
       return {
         allowed: false,
         reason: "cooldown",
-        message: `Symbol ${input.symbol} in cooldown (${Math.ceil(config.symbolCooldownMinutes - mins)} min left).`,
+        message: `${input.symbol} in cooldown: ${Math.ceil(remaining)} min remaining (${config.symbolCooldownMinutes} min cooldown).`,
       };
     }
   }
 
-  if (!isWithinSession(config.sessionStart, config.sessionEnd)) {
+  // 5. Risk % per trade
+  const riskPercent =
+    input.accountBalance > 0
+      ? (input.riskAmount / input.accountBalance) * 100
+      : Infinity;
+
+  if (riskPercent > config.maxRiskPercentPerTrade) {
     return {
       allowed: false,
-      reason: "session",
-      message: `Outside session window (${config.sessionStart}-${config.sessionEnd} ET).`,
+      reason: "risk_percent",
+      message: `Risk ${riskPercent.toFixed(2)}% exceeds max ${config.maxRiskPercentPerTrade}% per trade (risk $${input.riskAmount} on $${input.accountBalance.toFixed(0)} balance).`,
     };
   }
 

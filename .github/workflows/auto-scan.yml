@@ -1,31 +1,110 @@
-# Auto-trading scan: runs every 5 minutes during market hours (Mon-Fri, ~9 AM - 4 PM ET)
-name: Auto-Trade Scan
+# Auto-Trade Scan — FALLBACK / MANUAL RECOVERY ONLY
+#
+# IMPORTANT: cron-job.org is the PRIMARY scheduler.
+# This workflow is NOT the primary 5-minute trigger. It exists as a
+# fallback for manual recovery when cron-job.org is unavailable.
+#
+# Why cron-job.org instead of this workflow as primary:
+#   • GitHub Actions scheduled workflows can be delayed by 10–30+ minutes
+#     under high-load conditions — unsuitable for time-sensitive 5-min scans.
+#   • GitHub Actions deactivates scheduled workflows after 60 days of
+#     repository inactivity, creating silent failures.
+#   • cron-job.org free tier is reliable, low-latency, and designed
+#     specifically for recurring HTTP triggers.
+#
+# Primary trigger:
+#   cron-job.org → POST https://your-app.vercel.app/api/auto-trade/trigger
+#   Header: x-cron-secret: <CRON_SECRET>
+#   Schedule: every 5 minutes
+#
+# This workflow:
+#   • Is NOT scheduled — must be triggered manually from the GitHub Actions tab.
+#   • Can be used for manual scan recovery if cron-job.org was briefly down.
+#   • Calls the same /api/auto-trade/trigger endpoint (checkpoint-aware).
+#
+# See docs/architecture/vercel-plus-cronjoborg-setup.md for full setup.
+#
+# Required GitHub Actions secrets (Settings → Secrets → Actions):
+#   CRON_SECRET   Must match the CRON_SECRET env var in your Vercel deployment.
+#   DEPLOY_URL    Base URL of your deployed app, e.g. https://yourapp.vercel.app
+
+name: Auto-Trade Scan (Manual Recovery)
 
 on:
-  schedule:
-    # Every 5 min, 14:00-21:00 UTC (~9 AM - 4 PM ET), Mon-Fri
-    - cron: "*/5 14-21 * * 1-5"
-  workflow_dispatch: # Allow manual trigger from Actions tab
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "Reason for manual recovery trigger (optional)"
+        required: false
+        default: "Manual recovery — cron-job.org unavailable"
 
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
+    concurrency:
+      group: auto-trade-scan
+      cancel-in-progress: false
+
     steps:
-      - name: Trigger auto-trade scan
+      - name: Validate secrets
         run: |
-          if [ -z "${{ secrets.CRON_SECRET }}" ] || [ -z "${{ secrets.DEPLOY_URL }}" ]; then
-            echo "Error: CRON_SECRET and DEPLOY_URL must be set in repo Settings > Secrets > Actions"
+          if [ -z "${{ secrets.CRON_SECRET }}" ]; then
+            echo "ERROR: CRON_SECRET secret is not set."
+            echo "Go to your repo Settings → Secrets and variables → Actions and add CRON_SECRET."
             exit 1
           fi
-          resp=$(curl -sw "\n%{http_code}" -X POST \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            "${{ secrets.DEPLOY_URL }}/api/auto-trade/scan")
-          code=$(echo "$resp" | tail -n1)
+          if [ -z "${{ secrets.DEPLOY_URL }}" ]; then
+            echo "ERROR: DEPLOY_URL secret is not set."
+            echo "Go to your repo Settings → Secrets and variables → Actions and add DEPLOY_URL."
+            exit 1
+          fi
+          echo "Secrets validated."
+          echo "Target: ${{ secrets.DEPLOY_URL }}/api/auto-trade/trigger"
+          echo "Reason: ${{ github.event.inputs.reason }}"
+
+      - name: Trigger auto-trade scan (checkpoint-aware)
+        run: |
+          echo "Triggering manual recovery scan at $(date -u '+%Y-%m-%dT%H:%M:%SZ') UTC"
+          resp=$(curl -sw "\n%{http_code}" \
+            --max-time 90 \
+            -X POST \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            -H "x-trigger-source: github-actions-manual" \
+            -H "Content-Type: application/json" \
+            "${{ secrets.DEPLOY_URL }}/api/auto-trade/trigger")
+
+          http_code=$(echo "$resp" | tail -n1)
           body=$(echo "$resp" | sed '$d')
-          echo "$body" | head -c 500
+
+          echo "HTTP $http_code"
+          echo "$body" | head -c 2000
           echo ""
-          if [ "$code" != "200" ]; then
-            echo "API returned HTTP $code"
+
+          if [ "$http_code" != "200" ]; then
+            echo "SCAN FAILED: API returned HTTP $http_code"
             exit 1
           fi
+
+          echo "--- Trigger summary ---"
+          echo "$body" | python3 -c "
+          import sys, json
+          try:
+            d = json.load(sys.stdin)
+            print(f\"  triggerSource:            {d.get('triggerSource', '?')}\")
+            print(f\"  currentBoundary:          {d.get('currentBoundary', '?')}\")
+            print(f\"  missedWindowCount:        {d.get('missedWindowCount', '?')}\")
+            print(f\"  windowsProcessed:         {d.get('windowsProcessed', '?')}\")
+            print(f\"  windowsSkippedStale:      {d.get('windowsSkippedStale', '?')}\")
+            print(f\"  windowsSkippedDuplicate:  {d.get('windowsSkippedDuplicate', '?')}\")
+            print(f\"  elapsedMs:                {d.get('elapsedMs', '?')}\")
+            windows = d.get('windows', [])
+            for w in windows:
+              status = w.get('status', '?')
+              boundary = w.get('boundaryTs', '?')
+              scanned = w.get('scanned', '-')
+              executed = w.get('executed', '-')
+              print(f\"    window {boundary}: {status} (scanned={scanned}, executed={executed})\")
+          except Exception as e:
+            print(f'Could not parse JSON: {e}')
+          " 2>/dev/null || echo "(JSON parse skipped)"

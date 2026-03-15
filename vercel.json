@@ -1,8 +1,8 @@
 {
   "crons": [
     {
-      "path": "/api/auto-trade/scan",
-      "schedule": "30 14 * * *"
+      "path": "/api/auto-trade/trigger",
+      "schedule": "*/5 13-21 * * 1-5"
     }
   ]
 }
