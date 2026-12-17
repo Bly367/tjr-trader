@@ -1,0 +1,42 @@
+[
+  {
+    "name": "01-login",
+    "ok": true,
+    "status": 200
+  },
+  {
+    "name": "02-signup",
+    "ok": true,
+    "status": 200
+  },
+  {
+    "name": "03-dashboard",
+    "ok": true,
+    "status": 200
+  },
+  {
+    "name": "04-trade",
+    "ok": true,
+    "status": 200
+  },
+  {
+    "name": "05-journal",
+    "ok": true,
+    "status": 200
+  },
+  {
+    "name": "06-auto",
+    "ok": true,
+    "status": 200
+  },
+  {
+    "name": "07-backtest",
+    "ok": true,
+    "status": 200
+  },
+  {
+    "name": "08-settings",
+    "ok": true,
+    "status": 200
+  }
+]
