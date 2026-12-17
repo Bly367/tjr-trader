@@ -93,43 +93,6 @@ export async function getLatestQuote(
   };
 }
 
-export async function getSnapshot(
-  symbol: string,
-  apiKey?: string,
-  secretKey?: string
-): Promise<{
-  latestTrade: { price: number; size: number; timestamp: string };
-  latestQuote: AlpacaQuote;
-  dailyBar: Bar;
-}> {
-  const url = `${DATA_BASE_URL}/v2/stocks/${symbol}/snapshot?feed=iex`;
-  const response = await fetch(url, {
-    headers: getHeaders(apiKey, secretKey),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Snapshot error (${response.status}): ${errorText}`);
-  }
-
-  const data = await response.json();
-  return {
-    latestTrade: {
-      price: data.latestTrade.p,
-      size: data.latestTrade.s,
-      timestamp: data.latestTrade.t,
-    },
-    latestQuote: {
-      symbol,
-      ask_price: data.latestQuote.ap,
-      ask_size: data.latestQuote.as,
-      bid_price: data.latestQuote.bp,
-      bid_size: data.latestQuote.bs,
-      timestamp: data.latestQuote.t,
-    },
-    dailyBar: alpacaBarToBar(data.dailyBar),
-  };
-}
 
 function alpacaBarToBar(bar: AlpacaBar): Bar {
   return {
@@ -162,15 +125,6 @@ export function calculateATR(bars: Bar[], period: number = 14): number {
   return atr;
 }
 
-export function calculateSMA(bars: Bar[], period: number): number[] {
-  const closes = bars.map((b) => b.close);
-  const sma: number[] = [];
-  for (let i = period - 1; i < closes.length; i++) {
-    const sum = closes.slice(i - period + 1, i + 1).reduce((s, v) => s + v, 0);
-    sma.push(sum / period);
-  }
-  return sma;
-}
 
 export function calculateEMA(bars: Bar[], period: number): number[] {
   const closes = bars.map((b) => b.close);

@@ -56,23 +56,7 @@ export function determineDailyBias(
 /**
  * Check if daily bias confirms the trade direction
  */
-export function isBiasAligned(
-  bias: DailyBias,
-  tradeDirection: "buy" | "sell"
-): boolean {
-  if (bias.direction === "neutral") return false;
-  if (tradeDirection === "buy" && bias.direction === "bullish") return true;
-  if (tradeDirection === "sell" && bias.direction === "bearish") return true;
-  return false;
-}
 
 /**
  * Get a human-readable description of the daily bias
  */
-export function describeBias(bias: DailyBias): string {
-  const directionText = bias.direction.charAt(0).toUpperCase() + bias.direction.slice(1);
-  const relation = bias.current_price > bias.ma_value ? "above" : "below";
-  const distance = Math.abs(bias.current_price - bias.ma_value).toFixed(2);
-
-  return `${directionText} bias: price $${bias.current_price.toFixed(2)} is ${relation} 20 EMA ($${bias.ma_value.toFixed(2)}) by $${distance} | Strength: ${bias.strength}/100`;
-}

@@ -61,10 +61,7 @@ export function identifyFairValueGaps(
   return fvgs;
 }
 
-/**
- * Get unfilled FVGs that could act as entry zones
- */
-export function getUnfilledFVGs(fvgs: FairValueGap[]): FairValueGap[] {
+function getUnfilledFVGs(fvgs: FairValueGap[]): FairValueGap[] {
   return fvgs.filter((fvg) => !fvg.filled);
 }
 
@@ -99,9 +96,6 @@ export function findNearestBearishFVG(
 /**
  * Check if price is within a Fair Value Gap
  */
-export function isPriceInFVG(price: number, fvg: FairValueGap): boolean {
-  return price >= fvg.low && price <= fvg.high;
-}
 
 function checkIfFilled(subsequentBars: Bar[], fvg: FairValueGap): boolean {
   for (const bar of subsequentBars) {
