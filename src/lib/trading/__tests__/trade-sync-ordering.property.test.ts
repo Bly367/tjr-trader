@@ -5,7 +5,7 @@ import * as fc from "fast-check";
  * Bug a771d24: syncTradeStatuses must run before today count/PnL reads.
  * Model the scan pipeline as an ordered list of stage names.
  */
-function scanStageOrder(stages: string[]): string[] {
+function scanStageOrder(stages: readonly string[]): string[] {
   // Canonical order enforced by runAutoScan control flow.
   const required = ["syncTradeStatuses", "getTodayTradeCount", "getTodayRealizedPnl", "checkRiskGovernance"];
   return required.filter((s) => stages.includes(s));
