@@ -23,7 +23,7 @@ export function identifyOrderBlocks(
   if (bars.length < lookback) return orderBlocks;
 
   const recentBars = bars.slice(-lookback);
-  const atr = calculateATR(bars);
+  const atr = calculateATR(recentBars);
   const avgVolume = getAverageVolume(recentBars);
 
   if (atr === 0 || avgVolume === 0) return orderBlocks;

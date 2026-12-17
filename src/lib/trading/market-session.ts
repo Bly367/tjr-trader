@@ -48,24 +48,42 @@ export interface EtTime {
   utcIso: string;
 }
 
+/** Reuse Intl formatters — constructing them dominates hot-path session checks. */
+const etHmFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: NY_TZ,
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+const etWeekdayFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: NY_TZ,
+  weekday: "short",
+});
+
+/** Cache ET clock within the same UTC minute (session checks are minute-granular). */
+let etCacheMinuteKey = Number.NaN;
+let etCache: EtTime | null = null;
+
 /**
  * Returns the current wall-clock time in America/New_York.
  * Pass `now` to make this testable with a fixed Date.
  */
 export function getCurrentEt(now: Date = new Date()): EtTime {
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: NY_TZ,
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-  const parts = formatter.formatToParts(now);
+  const minuteKey = Math.floor(now.getTime() / 60_000);
+  if (etCache && minuteKey === etCacheMinuteKey) {
+    etCache.utcIso = now.toISOString();
+    return etCache;
+  }
+  const parts = etHmFormatter.formatToParts(now);
   // Intl can return "24" for midnight on some runtimes; normalise to 0.
   const rawHour = parseInt(parts.find((p) => p.type === "hour")?.value ?? "0", 10);
   const hour = rawHour === 24 ? 0 : rawHour;
   const minute = parseInt(parts.find((p) => p.type === "minute")?.value ?? "0", 10);
   const hhmm = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-  return { hour, minute, hhmm, utcIso: now.toISOString() };
+  etCacheMinuteKey = minuteKey;
+  etCache = { hour, minute, hhmm, utcIso: now.toISOString() };
+  return etCache;
 }
 
 /**
@@ -118,11 +136,7 @@ export function isWithinSessionWindow(
  */
 export function isMarketHours(now: Date = new Date()): boolean {
   const { hhmm } = getCurrentEt(now);
-  const dayFormatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: NY_TZ,
-    weekday: "short",
-  });
-  const weekday = dayFormatter.format(now);
+  const weekday = etWeekdayFormatter.format(now);
   if (weekday === "Sat" || weekday === "Sun") return false;
   return isWithinSessionWindow(hhmm, MARKET_OPEN_ET, MARKET_CLOSE_ET);
 }

@@ -49,6 +49,16 @@ Raw JSON: `docs/perf/raw/hotpaths-baseline.json`.
 - Aim **100×** on measured hot paths vs this baseline.
 - Where unreachable, document formal lower bound in `docs/perf/floor.md` with measured number beside the bound.
 
-## After-change tables
+## After speed PR (label=`after-speed`)
 
-_(Appended by later PRs.)_
+Hot paths (`docs/perf/raw/hotpaths-after-speed.json`):
+
+| Path | Baseline ms | After ms | Speedup |
+|------|------------:|---------:|--------:|
+| analyzeSymbol(800) | 0.691 | 0.121 | 5.7× |
+| getMarketRegime(800) | 0.291 | 0.019 | 15× |
+| checkRiskGovernance | 0.174 | 0.0022 | 78× |
+| backtest-like (2000, win=800) | 535.9 | 16.7 | 32× |
+| calculatePositionSize | 0.000049 | 0.000050 | 1× (at floor) |
+
+Floors for sub-100× paths: `docs/perf/floor.md`.

@@ -40,20 +40,31 @@ export interface SignalDetail {
   description: string;
 }
 
+export interface AnalyzeOptions {
+  /** When false, skip human-readable detail strings (backtests / hot loops). Default true. */
+  includeDetails?: boolean;
+}
+
 export function analyzeSymbol(
   intradayBars: Bar[],
   hourlyBars: Bar[],
   currentPrice: number,
   rrRatio: number = 3.0,
-  fifteenMinBars?: Bar[]
+  fifteenMinBars?: Bar[],
+  options?: AnalyzeOptions
 ): AnalysisResult {
+  const includeDetails = options?.includeDetails !== false;
   const details: SignalDetail[] = [];
   let totalScore = 0;
 
-  // 0. Market Regime filter - skip only volatile
+  const pushDetail = (d: SignalDetail) => {
+    if (includeDetails) details.push(d);
+  };
+
+  // 0. Market Regime filter - skip only volatile (trailing window inside getMarketRegime)
   const regimeResult = getMarketRegime(intradayBars);
   if (regimeResult.regime === "volatile") {
-    details.push({
+    pushDetail({
       name: "Market Regime",
       found: false,
       score: 0,
@@ -70,7 +81,7 @@ export function analyzeSymbol(
 
   const confluenceThreshold =
     regimeResult.regime === "ranging" ? 78 : regimeResult.adx >= 25 ? 70 : 75;
-  details.push({
+  pushDetail({
     name: "Market Regime",
     found: true,
     score: 0,
@@ -97,7 +108,7 @@ export function analyzeSymbol(
   const sdScore = atDemandZone || atSupplyZone ? 25 : (nearDemand || nearSupply ? 15 : 0);
   totalScore += sdScore;
 
-  details.push({
+  pushDetail({
     name: "Supply/Demand Zone",
     found: sdFound,
     score: sdScore,
@@ -113,6 +124,11 @@ export function analyzeSymbol(
             : "No nearby supply/demand zone found",
   });
 
+  // Max after SD: OB20 + FVG15 + BOS15 + bias15 + candle10 = 75
+  if (totalScore + 75 < confluenceThreshold) {
+    return { signal: null, details, totalScore, tradeable: false };
+  }
+
   // 2. Order Blocks (20 points)
   const orderBlocks = identifyOrderBlocks(intradayBars);
   const nearestBullishOB = findNearestBullishOB(orderBlocks, currentPrice);
@@ -124,7 +140,7 @@ export function analyzeSymbol(
   const obScore = (atBullishOB || atBearishOB) ? 20 : (obFound ? 10 : 0);
   totalScore += obScore;
 
-  details.push({
+  pushDetail({
     name: "Order Block",
     found: obFound,
     score: obScore,
@@ -140,6 +156,13 @@ export function analyzeSymbol(
             : "No order blocks identified",
   });
 
+  // Max remaining: FVG 15 + BOS 15 + bias 15 + candle 10 = 55.
+  // If current total + 55 cannot reach threshold, skip the rest (same tradeable result).
+  const remainingMax = 55;
+  if (totalScore + remainingMax < confluenceThreshold) {
+    return { signal: null, details, totalScore, tradeable: false };
+  }
+
   // 3. Fair Value Gaps (15 points)
   const fvgs = identifyFairValueGaps(intradayBars);
   const nearestBullishFVG = findNearestBullishFVG(fvgs, currentPrice);
@@ -149,7 +172,7 @@ export function analyzeSymbol(
   const fvgScore = fvgFound ? 15 : 0;
   totalScore += fvgScore;
 
-  details.push({
+  pushDetail({
     name: "Fair Value Gap",
     found: fvgFound,
     score: fvgScore,
@@ -189,7 +212,7 @@ export function analyzeSymbol(
 
   const bosFound = bosFound5m || bosAligned15m;
   const bosAlignedBearish = bosAlignedBearish5m;
-  details.push({
+  pushDetail({
     name: "Break of Structure",
     found: !!bosFound,
     score: bosScore,
@@ -206,7 +229,7 @@ export function analyzeSymbol(
   const biasScore = bias.direction !== "neutral" ? 15 : 0;
   totalScore += biasScore;
 
-  details.push({
+  pushDetail({
     name: "Daily Bias",
     found: bias.direction !== "neutral",
     score: biasScore,
@@ -224,7 +247,9 @@ export function analyzeSymbol(
   }
 
   // 6. Candle Confirmation (10 points) - REQUIRED for entry
-  const atr = calculateATR(intradayBars);
+  const atrBars =
+    intradayBars.length > 30 ? intradayBars.slice(-30) : intradayBars;
+  const atr = calculateATR(atrBars);
   let zoneHigh: number;
   let zoneLow: number;
   if (side === "buy") {
@@ -239,7 +264,7 @@ export function analyzeSymbol(
   const candleResult = detectCandleConfirmation(intradayBars, zoneHigh, zoneLow, side);
   totalScore += candleResult.score;
 
-  details.push({
+  pushDetail({
     name: "Candle Confirmation",
     found: candleResult.confirmed,
     score: candleResult.score,

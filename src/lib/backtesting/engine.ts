@@ -7,6 +7,7 @@
 
 import { getBars } from "@/lib/alpaca/market-data";
 import { analyzeSymbol } from "@/lib/strategy/aggregator";
+import { getMarketRegime } from "@/lib/strategy/regime-filter";
 import type { Bar } from "@/types/strategy";
 
 export interface BacktestConfig {
@@ -163,9 +164,10 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
   let positionBarIndex = 0;
 
   const minLookback = 100;
-  const intradayLookback = 800; // Cap analysis window for long-range performance.
-  const fifteenLookback = 300;
-  const hourlyLookback = 300;
+  // Detectors use ≤50-bar lookbacks; regime uses ≤60. Keep a small cushion.
+  const intradayLookback = 120;
+  const fifteenLookback = 120;
+  const hourlyLookback = 120;
   let fifteenIdx = -1;
   let hourlyIdx = -1;
 
@@ -232,6 +234,11 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
 
     const intradayStart = Math.max(0, i - intradayLookback + 1);
     const intradaySlice = bars5m.slice(intradayStart, i + 1);
+    // Reject volatile bars before allocating hourly/15m slices.
+    if (getMarketRegime(intradaySlice).regime === "volatile") {
+      continue;
+    }
+
     const hourlySlice =
       hourlyIdx >= 0
         ? hourlyBars.slice(Math.max(0, hourlyIdx - hourlyLookback + 1), hourlyIdx + 1)
@@ -247,7 +254,8 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
       hourlySlice.length >= 20 ? hourlySlice : intradaySlice,
       currentPrice,
       rrRatio,
-      fifteenMinSlice.length >= 20 ? fifteenMinSlice : undefined
+      fifteenMinSlice.length >= 20 ? fifteenMinSlice : undefined,
+      { includeDetails: false }
     );
 
     if (analysis.tradeable && analysis.signal && !inPosition) {
