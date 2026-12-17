@@ -83,6 +83,14 @@ results.push(
 );
 
 results.push(
+  bench("analyzeSymbol(800, no details)", () => {
+    analyzeSymbol(bars800, hourly, bars800[bars800.length - 1].close, 3, bars15, {
+      includeDetails: false,
+    });
+  }, { iters: 50 })
+);
+
+results.push(
   bench("analyzeSymbol(100 bars)", () => {
     analyzeSymbol(bars100, hourly, bars100[bars100.length - 1].close, 3, bars15);
   }, { iters: 100 })
@@ -153,7 +161,7 @@ results.push(
   )
 );
 
-// Synthetic backtest-like loop: analyze every bar with sliding 800-window over 2000 bars
+// Synthetic backtest-like loop (matches engine lookback + no details)
 const bars2k = makeBars(2000);
 results.push(
   bench(
@@ -165,6 +173,24 @@ results.push(
         const start = Math.max(0, i - win + 1);
         const slice = bars2k.slice(start, i + 1);
         analyzeSymbol(slice, hourly, bars2k[i].close, 3, bars15);
+      }
+    },
+    { warmup: 0, iters: 1 }
+  )
+);
+
+results.push(
+  bench(
+    "backtest-like analyze loop (2000 bars, win=120, no details)",
+    () => {
+      const minLookback = 100;
+      const win = 120;
+      for (let i = minLookback; i < bars2k.length; i++) {
+        const start = Math.max(0, i - win + 1);
+        const slice = bars2k.slice(start, i + 1);
+        analyzeSymbol(slice, hourly, bars2k[i].close, 3, bars15, {
+          includeDetails: false,
+        });
       }
     },
     { warmup: 0, iters: 1 }

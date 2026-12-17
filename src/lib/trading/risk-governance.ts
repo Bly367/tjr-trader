@@ -16,7 +16,12 @@
  * All time logic is delegated to market-session.ts; no inline Intl calls here.
  */
 
-import { getSessionContext, normalizeHhmm } from "./market-session";
+import {
+  getCurrentEt,
+  getSessionContext,
+  isWithinSessionWindow,
+  normalizeHhmm,
+} from "./market-session";
 import { autoLog } from "./logger";
 
 export interface RiskGovernanceConfig {
@@ -95,28 +100,37 @@ export function checkRiskGovernance(
   const normStart = normalizeHhmm(config.sessionStart);
   const normEnd = normalizeHhmm(config.sessionEnd);
 
-  // 1. Session window — checked first; no point running other guards off-hours
-  const sessionCtx = getSessionContext(normStart, normEnd, {
-    ...(config._debugSimulateEt ? { simulateEt: config._debugSimulateEt } : {}),
-  });
+  // 1. Session window — cheap ET clock only (avoid full SessionContext / marketOpen)
+  let etHhmm: string;
+  let utcIso: string;
+  let simulated = false;
+  if (config._debugSimulateEt && /^\d{1,2}:\d{2}$/.test(config._debugSimulateEt.trim())) {
+    etHhmm = normalizeHhmm(config._debugSimulateEt);
+    utcIso = new Date().toISOString();
+    simulated = true;
+  } else {
+    const et = getCurrentEt();
+    etHhmm = et.hhmm;
+    utcIso = et.utcIso;
+  }
+  const inSessionWindow = isWithinSessionWindow(etHhmm, normStart, normEnd);
 
   autoLog.info("SESSION_CHECK", `Session window check for ${input.symbol}`, {
     userId: input.userId,
     symbol: input.symbol,
-    utcTime: sessionCtx.utcIso,
-    etTime: sessionCtx.etHhmm,
-    sessionStart: sessionCtx.sessionStart,
-    sessionEnd: sessionCtx.sessionEnd,
-    inSessionWindow: sessionCtx.inSessionWindow,
-    marketOpen: sessionCtx.marketOpen,
-    simulated: sessionCtx.simulated,
+    utcTime: utcIso,
+    etTime: etHhmm,
+    sessionStart: normStart,
+    sessionEnd: normEnd,
+    inSessionWindow,
+    simulated,
   });
 
-  if (!sessionCtx.inSessionWindow) {
+  if (!inSessionWindow) {
     return {
       allowed: false,
       reason: "session",
-      message: `Outside session window (${normStart}–${normEnd} ET). Current ET: ${sessionCtx.etHhmm}.`,
+      message: `Outside session window (${normStart}–${normEnd} ET). Current ET: ${etHhmm}.`,
     };
   }
 

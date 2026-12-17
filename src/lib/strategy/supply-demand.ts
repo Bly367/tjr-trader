@@ -139,8 +139,11 @@ export function isPriceInZone(
 }
 
 function calculateAverageRange(bars: Bar[]): number {
-  const ranges = bars.map((b) => Math.abs(b.high - b.low));
-  return ranges.reduce((sum, r) => sum + r, 0) / ranges.length;
+  let sum = 0;
+  for (let i = 0; i < bars.length; i++) {
+    sum += Math.abs(bars[i].high - bars[i].low);
+  }
+  return sum / bars.length;
 }
 
 function calculateZoneStrength(impulseRange: number, avgRange: number): number {
