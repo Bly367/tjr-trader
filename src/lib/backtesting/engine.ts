@@ -8,6 +8,7 @@
 import { getBars } from "@/lib/alpaca/market-data";
 import { analyzeSymbol } from "@/lib/strategy/aggregator";
 import { getMarketRegime } from "@/lib/strategy/regime-filter";
+import { buildEquityCurve, tradePnl } from "@/lib/backtesting/equity-math";
 import type { Bar } from "@/types/strategy";
 
 export interface BacktestConfig {
@@ -182,17 +183,13 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
         positionTP
       );
 
-      const denom =
-        positionSide === "buy"
-          ? positionEntry - positionSL
-          : positionSL - positionEntry;
-      const pnlRaw =
-        Math.abs(denom) > 0.000001
-          ? (positionSide === "buy"
-              ? (exit.exitPrice - positionEntry) * (riskAmount / denom)
-              : (positionEntry - exit.exitPrice) * (riskAmount / denom))
-          : 0;
-      const pnl = Number.isFinite(pnlRaw) ? pnlRaw : 0;
+      const pnl = tradePnl({
+        side: positionSide!,
+        entry: positionEntry,
+        exit: exit.exitPrice,
+        stop: positionSL,
+        riskAmount,
+      });
 
       const riskPerShare = Math.abs(positionEntry - positionSL);
       const rMult =
@@ -283,31 +280,24 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
   let equity = initialCapital;
   let peak = initialCapital;
   let maxDrawdown = 0;
-  const equityCurve: { barIndex: number; equity: number }[] = [
-    { barIndex: minLookback, equity: initialCapital },
-  ];
-
   for (const t of trades) {
-    const tradePnl = Number.isFinite(t.pnl) ? t.pnl : 0;
-    equity += tradePnl;
+    const p = Number.isFinite(t.pnl) ? t.pnl : 0;
+    equity += p;
     peak = Math.max(peak, equity);
     maxDrawdown = Math.max(maxDrawdown, peak - equity);
-    equityCurve.push({
-      barIndex: t.entryBarIndex + t.barsHeld,
-      equity,
-    });
   }
 
   const finalBarIndex = Math.max(minLookback, bars5m.length - 1);
-  if (equityCurve[equityCurve.length - 1]?.barIndex !== finalBarIndex) {
-    equityCurve.push({ barIndex: finalBarIndex, equity });
-  }
-
-  const maxCurvePoints = 300;
-  const equityCurveSampled =
-    equityCurve.length <= maxCurvePoints
-      ? equityCurve
-      : equityCurve.filter((_, idx) => idx % Math.ceil(equityCurve.length / maxCurvePoints) === 0);
+  const equityCurveSampled = buildEquityCurve(
+    trades.map((t) => ({
+      pnl: t.pnl,
+      barIndex: t.entryBarIndex + t.barsHeld,
+    })),
+    initialCapital,
+    minLookback,
+    finalBarIndex,
+    300
+  );
 
   return {
     trades,
