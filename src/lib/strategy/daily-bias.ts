@@ -19,8 +19,7 @@ export function determineDailyBias(
   const currentEMA = ema[ema.length - 1];
   const currentPrice = hourlyBars[hourlyBars.length - 1].close;
 
-  const distancePercent =
-    ((currentPrice - currentEMA) / currentEMA) * 100;
+  const distancePercent = ((currentPrice - currentEMA) / currentEMA) * 100;
 
   let direction: "bullish" | "bearish" | "neutral";
   if (distancePercent > neutralThresholdPercent) {
@@ -31,10 +30,7 @@ export function determineDailyBias(
     direction = "neutral";
   }
 
-  const strength = Math.min(
-    Math.round(Math.abs(distancePercent) * 20),
-    100
-  );
+  const strength = Math.min(Math.round(Math.abs(distancePercent) * 20), 100);
 
   return {
     direction,
@@ -42,22 +38,4 @@ export function determineDailyBias(
     current_price: currentPrice,
     strength,
   };
-}
-
-export function isBiasAligned(
-  bias: DailyBias,
-  tradeDirection: "buy" | "sell"
-): boolean {
-  if (bias.direction === "neutral") return false;
-  if (tradeDirection === "buy" && bias.direction === "bullish") return true;
-  if (tradeDirection === "sell" && bias.direction === "bearish") return true;
-  return false;
-}
-
-export function describeBias(bias: DailyBias): string {
-  const directionText = bias.direction.charAt(0).toUpperCase() + bias.direction.slice(1);
-  const relation = bias.current_price > bias.ma_value ? "above" : "below";
-  const distance = Math.abs(bias.current_price - bias.ma_value).toFixed(2);
-
-  return `${directionText} bias: price $${bias.current_price.toFixed(2)} is ${relation} 20 EMA ($${bias.ma_value.toFixed(2)}) by $${distance} | Strength: ${bias.strength}/100`;
 }

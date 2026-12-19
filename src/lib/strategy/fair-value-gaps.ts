@@ -8,12 +8,13 @@ export function identifyFairValueGaps(
 
   if (bars.length < 3) return fvgs;
 
-  const recentBars = bars.slice(-lookback);
+  const start = bars.length > lookback ? bars.length - lookback : 0;
+  const end = bars.length;
 
-  for (let i = 0; i < recentBars.length - 2; i++) {
-    const candle1 = recentBars[i];
-    const candle2 = recentBars[i + 1];
-    const candle3 = recentBars[i + 2];
+  for (let i = start; i < end - 2; i++) {
+    const candle1 = bars[i];
+    const candle2 = bars[i + 1];
+    const candle3 = bars[i + 2];
 
     if (candle1.high < candle3.low) {
       const fvg: FairValueGap = {
@@ -21,11 +22,9 @@ export function identifyFairValueGaps(
         low: candle1.high,
         high: candle3.low,
         midpoint: (candle1.high + candle3.low) / 2,
-        filled: false,
+        filled: checkIfFilled(bars, i + 3, end, "bullish", candle1.high),
         timestamp: candle2.timestamp,
       };
-
-      fvg.filled = checkIfFilled(recentBars.slice(i + 3), fvg);
       fvgs.push(fvg);
     }
 
@@ -35,11 +34,9 @@ export function identifyFairValueGaps(
         high: candle1.low,
         low: candle3.high,
         midpoint: (candle1.low + candle3.high) / 2,
-        filled: false,
+        filled: checkIfFilled(bars, i + 3, end, "bearish", candle1.low),
         timestamp: candle2.timestamp,
       };
-
-      fvg.filled = checkIfFilled(recentBars.slice(i + 3), fvg);
       fvgs.push(fvg);
     }
   }
@@ -47,44 +44,46 @@ export function identifyFairValueGaps(
   return fvgs;
 }
 
-export function getUnfilledFVGs(fvgs: FairValueGap[]): FairValueGap[] {
-  return fvgs.filter((fvg) => !fvg.filled);
-}
-
 export function findNearestBullishFVG(
   fvgs: FairValueGap[],
   currentPrice: number
 ): FairValueGap | null {
-  const unfilled = getUnfilledFVGs(fvgs)
-    .filter((fvg) => fvg.type === "bullish" && fvg.high < currentPrice)
-    .sort((a, b) => b.high - a.high);
-
-  return unfilled[0] || null;
+  let best: FairValueGap | null = null;
+  for (let i = 0; i < fvgs.length; i++) {
+    const fvg = fvgs[i];
+    if (fvg.filled || fvg.type !== "bullish" || fvg.high >= currentPrice) continue;
+    if (!best || fvg.high > best.high) best = fvg;
+  }
+  return best;
 }
 
 export function findNearestBearishFVG(
   fvgs: FairValueGap[],
   currentPrice: number
 ): FairValueGap | null {
-  const unfilled = getUnfilledFVGs(fvgs)
-    .filter((fvg) => fvg.type === "bearish" && fvg.low > currentPrice)
-    .sort((a, b) => a.low - b.low);
-
-  return unfilled[0] || null;
+  let best: FairValueGap | null = null;
+  for (let i = 0; i < fvgs.length; i++) {
+    const fvg = fvgs[i];
+    if (fvg.filled || fvg.type !== "bearish" || fvg.low <= currentPrice) continue;
+    if (!best || fvg.low < best.low) best = fvg;
+  }
+  return best;
 }
 
-export function isPriceInFVG(price: number, fvg: FairValueGap): boolean {
-  return price >= fvg.low && price <= fvg.high;
-}
-
-function checkIfFilled(subsequentBars: Bar[], fvg: FairValueGap): boolean {
-  for (const bar of subsequentBars) {
-    if (fvg.type === "bullish") {
-
-      if (bar.low <= fvg.low) return true;
-    } else {
-
-      if (bar.high >= fvg.high) return true;
+function checkIfFilled(
+  bars: Bar[],
+  from: number,
+  to: number,
+  type: "bullish" | "bearish",
+  level: number
+): boolean {
+  if (type === "bullish") {
+    for (let i = from; i < to; i++) {
+      if (bars[i].low <= level) return true;
+    }
+  } else {
+    for (let i = from; i < to; i++) {
+      if (bars[i].high >= level) return true;
     }
   }
   return false;
