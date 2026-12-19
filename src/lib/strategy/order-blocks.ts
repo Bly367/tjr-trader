@@ -11,26 +11,27 @@ export function identifyOrderBlocks(
 
   if (bars.length < lookback) return orderBlocks;
 
-  const recentBars = bars.slice(-lookback);
+  const start = bars.length - lookback;
   const atr = calculateATR(bars);
-  const avgVolume = getAverageVolume(recentBars);
+  const avgVolume = getAverageVolume(bars);
 
   if (atr === 0 || avgVolume === 0) return orderBlocks;
 
-  for (let i = 1; i < recentBars.length - 2; i++) {
-    const bar = recentBars[i];
-    const nextBar = recentBars[i + 1];
+  const volThresh = avgVolume * volumeMultiplier;
+  const rangeThresh = atr * rangeMultiplier;
+  const impulseThresh = atr * 1.0;
+
+  for (let i = start + 1; i < bars.length - 2; i++) {
+    const bar = bars[i];
+    const nextBar = bars[i + 1];
     const barRange = bar.high - bar.low;
 
-    const isHighVolume = bar.volume > avgVolume * volumeMultiplier;
-    const isLowRange = barRange < atr * rangeMultiplier;
-
-    if (!isHighVolume || !isLowRange) continue;
+    if (bar.volume <= volThresh || barRange >= rangeThresh) continue;
 
     const nextMove = nextBar.close - nextBar.open;
     const nextRange = nextBar.high - nextBar.low;
 
-    if (nextMove > 0 && nextRange > atr * 1.0) {
+    if (nextMove > 0 && nextRange > impulseThresh) {
       orderBlocks.push({
         type: "bullish",
         high: bar.high,
@@ -40,7 +41,7 @@ export function identifyOrderBlocks(
       });
     }
 
-    if (nextMove < 0 && nextRange > atr * 1.0) {
+    if (nextMove < 0 && nextRange > impulseThresh) {
       orderBlocks.push({
         type: "bearish",
         high: bar.high,
@@ -60,42 +61,60 @@ export function findNearestBullishOB(
   orderBlocks: OrderBlock[],
   currentPrice: number
 ): OrderBlock | null {
-  const bullishOBs = orderBlocks.filter((ob) => ob.type === "bullish");
-  const atOB = bullishOBs.find(
-    (ob) => currentPrice >= ob.low - (ob.high - ob.low) * 0.1 && currentPrice <= ob.high + (ob.high - ob.low) * 0.1
-  );
-  if (atOB) return atOB;
+  let atOB: OrderBlock | null = null;
+  let bestNear: OrderBlock | null = null;
+  let bestBelow: OrderBlock | null = null;
 
-  const belowAndNear = bullishOBs.filter(
-    (ob) => ob.high < currentPrice && (currentPrice - ob.high) / currentPrice < OB_NEAR_THRESHOLD
-  );
-  if (belowAndNear.length > 0) {
-    return belowAndNear.sort((a, b) => b.high - a.high)[0];
+  for (let i = 0; i < orderBlocks.length; i++) {
+    const ob = orderBlocks[i];
+    if (ob.type !== "bullish") continue;
+    const pad = (ob.high - ob.low) * 0.1;
+    if (currentPrice >= ob.low - pad && currentPrice <= ob.high + pad) {
+      atOB = ob;
+      break;
+    }
+    if (ob.high < currentPrice) {
+      const dist = (currentPrice - ob.high) / currentPrice;
+      if (dist < OB_NEAR_THRESHOLD) {
+        if (!bestNear || ob.high > bestNear.high) bestNear = ob;
+      }
+      if (!bestBelow || ob.high > bestBelow.high) bestBelow = ob;
+    }
   }
 
-  const below = bullishOBs.filter((ob) => ob.high < currentPrice).sort((a, b) => b.high - a.high);
-  return below[0] || null;
+  if (atOB) return atOB;
+  if (bestNear) return bestNear;
+  return bestBelow;
 }
 
 export function findNearestBearishOB(
   orderBlocks: OrderBlock[],
   currentPrice: number
 ): OrderBlock | null {
-  const bearishOBs = orderBlocks.filter((ob) => ob.type === "bearish");
-  const atOB = bearishOBs.find(
-    (ob) => currentPrice >= ob.low - (ob.high - ob.low) * 0.1 && currentPrice <= ob.high + (ob.high - ob.low) * 0.1
-  );
-  if (atOB) return atOB;
+  let atOB: OrderBlock | null = null;
+  let bestNear: OrderBlock | null = null;
+  let bestAbove: OrderBlock | null = null;
 
-  const aboveAndNear = bearishOBs.filter(
-    (ob) => ob.low > currentPrice && (ob.low - currentPrice) / currentPrice < OB_NEAR_THRESHOLD
-  );
-  if (aboveAndNear.length > 0) {
-    return aboveAndNear.sort((a, b) => a.low - b.low)[0];
+  for (let i = 0; i < orderBlocks.length; i++) {
+    const ob = orderBlocks[i];
+    if (ob.type !== "bearish") continue;
+    const pad = (ob.high - ob.low) * 0.1;
+    if (currentPrice >= ob.low - pad && currentPrice <= ob.high + pad) {
+      atOB = ob;
+      break;
+    }
+    if (ob.low > currentPrice) {
+      const dist = (ob.low - currentPrice) / currentPrice;
+      if (dist < OB_NEAR_THRESHOLD) {
+        if (!bestNear || ob.low < bestNear.low) bestNear = ob;
+      }
+      if (!bestAbove || ob.low < bestAbove.low) bestAbove = ob;
+    }
   }
 
-  const above = bearishOBs.filter((ob) => ob.low > currentPrice).sort((a, b) => a.low - b.low);
-  return above[0] || null;
+  if (atOB) return atOB;
+  if (bestNear) return bestNear;
+  return bestAbove;
 }
 
 export function isPriceAtOrderBlock(
@@ -104,6 +123,6 @@ export function isPriceAtOrderBlock(
   tolerance: number = 0.003
 ): boolean {
   const range = orderBlock.high - orderBlock.low;
-  const buffer = Math.max(range * tolerance, (price * 0.002));
+  const buffer = Math.max(range * tolerance, price * 0.002);
   return price >= orderBlock.low - buffer && price <= orderBlock.high + buffer;
 }

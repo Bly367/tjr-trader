@@ -8,10 +8,21 @@ const SETTLEMENT_BUFFER_MS = ALPACA_BAR_SETTLEMENT_BUFFER_S * 1_000;
 
 const DEFAULT_MAX_STALE_MINUTES = 30;
 
+export function getCurrentCompletedBoundaryMs(nowMs: number): number {
+  const adjustedMs = nowMs - CANDLE_MS - SETTLEMENT_BUFFER_MS;
+  return Math.floor(adjustedMs / CANDLE_MS) * CANDLE_MS;
+}
+
 export function getCurrentCompletedBoundary(now: Date = new Date()): Date {
-  const adjustedMs = now.getTime() - CANDLE_MS - SETTLEMENT_BUFFER_MS;
-  const boundaryMs = Math.floor(adjustedMs / CANDLE_MS) * CANDLE_MS;
-  return new Date(boundaryMs);
+  return new Date(getCurrentCompletedBoundaryMs(now.getTime()));
+}
+
+export function isBoundaryStaleMs(
+  boundaryMs: number,
+  maxStaleMinutes: number = DEFAULT_MAX_STALE_MINUTES,
+  nowMs: number = Date.now()
+): boolean {
+  return nowMs - boundaryMs > maxStaleMinutes * 60_000;
 }
 
 export function isBoundaryStale(
@@ -19,12 +30,16 @@ export function isBoundaryStale(
   maxStaleMinutes: number = DEFAULT_MAX_STALE_MINUTES,
   now: Date = new Date()
 ): boolean {
-  const ageMs = now.getTime() - boundary.getTime();
-  return ageMs > maxStaleMinutes * 60_000;
+  return isBoundaryStaleMs(boundary.getTime(), maxStaleMinutes, now.getTime());
+}
+
+export function boundaryAgeMinutesMs(boundaryMs: number, nowMs: number): number {
+  const age = nowMs - boundaryMs;
+  return age > 0 ? age / 60_000 : 0;
 }
 
 export function boundaryAgeMinutes(boundary: Date, now: Date = new Date()): number {
-  return Math.max(0, (now.getTime() - boundary.getTime()) / 60_000);
+  return boundaryAgeMinutesMs(boundary.getTime(), now.getTime());
 }
 
 export interface BoundaryEntry {
@@ -40,8 +55,11 @@ export function getMissedBoundaries(
   maxStaleMinutes: number = DEFAULT_MAX_STALE_MINUTES,
   now: Date = new Date()
 ): BoundaryEntry[] {
+  const nowMs = now.getTime();
+  const currentMs = currentBoundary.getTime();
+
   if (!lastCheckpoint) {
-    const ageMin = boundaryAgeMinutes(currentBoundary, now);
+    const ageMin = boundaryAgeMinutesMs(currentMs, nowMs);
     return [
       {
         boundary: currentBoundary,
@@ -53,17 +71,18 @@ export function getMissedBoundaries(
   }
 
   const entries: BoundaryEntry[] = [];
-  let cursor = new Date(lastCheckpoint.getTime() + CANDLE_MS);
+  let cursorMs = lastCheckpoint.getTime() + CANDLE_MS;
 
-  while (cursor <= currentBoundary) {
-    const ageMin = boundaryAgeMinutes(cursor, now);
+  while (cursorMs <= currentMs) {
+    const ageMin = boundaryAgeMinutesMs(cursorMs, nowMs);
+    const boundary = new Date(cursorMs);
     entries.push({
-      boundary: new Date(cursor),
-      boundaryIso: cursor.toISOString(),
+      boundary,
+      boundaryIso: boundary.toISOString(),
       isStale: ageMin > maxStaleMinutes,
       staleAgeMinutes: ageMin,
     });
-    cursor = new Date(cursor.getTime() + CANDLE_MS);
+    cursorMs += CANDLE_MS;
   }
 
   return entries;

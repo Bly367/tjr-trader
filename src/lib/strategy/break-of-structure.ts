@@ -9,23 +9,22 @@ export function detectBreakOfStructure(
 
   if (bars.length < lookback) return bosSignals;
 
-  const recentBars = bars.slice(-lookback);
-  const pivotHighs = findPivotHighs(recentBars, pivotStrength);
-  const pivotLows = findPivotLows(recentBars, pivotStrength);
+  const start = bars.length - lookback;
+  const pivotHighs = findPivotHighs(bars, start, bars.length, pivotStrength);
+  const pivotLows = findPivotLows(bars, start, bars.length, pivotStrength);
+  const brokenBull = new Set<number>();
+  const brokenBear = new Set<number>();
 
-  for (let i = pivotStrength; i < recentBars.length; i++) {
-    const bar = recentBars[i];
+  for (let i = start + pivotStrength; i < bars.length; i++) {
+    const bar = bars[i];
+    const localIdx = i - start;
 
-    for (const pivot of pivotHighs) {
-      if (pivot.index < i - pivotStrength && bar.close > pivot.level) {
-
-        const alreadyBroken = bosSignals.some(
-          (b) =>
-            b.type === "bullish" &&
-            Math.abs(b.level - pivot.level) < 0.01
-        );
-
-        if (!alreadyBroken) {
+    for (let p = 0; p < pivotHighs.length; p++) {
+      const pivot = pivotHighs[p];
+      if (pivot.index < localIdx - pivotStrength && bar.close > pivot.level) {
+        const key = Math.round(pivot.level * 100);
+        if (!brokenBull.has(key)) {
+          brokenBull.add(key);
           bosSignals.push({
             type: "bullish",
             level: pivot.level,
@@ -36,15 +35,12 @@ export function detectBreakOfStructure(
       }
     }
 
-    for (const pivot of pivotLows) {
-      if (pivot.index < i - pivotStrength && bar.close < pivot.level) {
-        const alreadyBroken = bosSignals.some(
-          (b) =>
-            b.type === "bearish" &&
-            Math.abs(b.level - pivot.level) < 0.01
-        );
-
-        if (!alreadyBroken) {
+    for (let p = 0; p < pivotLows.length; p++) {
+      const pivot = pivotLows[p];
+      if (pivot.index < localIdx - pivotStrength && bar.close < pivot.level) {
+        const key = Math.round(pivot.level * 100);
+        if (!brokenBear.has(key)) {
+          brokenBear.add(key);
           bosSignals.push({
             type: "bearish",
             level: pivot.level,
@@ -80,46 +76,48 @@ interface PivotPoint {
   index: number;
 }
 
-function findPivotHighs(bars: Bar[], strength: number): PivotPoint[] {
+function findPivotHighs(
+  bars: Bar[],
+  start: number,
+  end: number,
+  strength: number
+): PivotPoint[] {
   const pivots: PivotPoint[] = [];
-
-  for (let i = strength; i < bars.length - strength; i++) {
+  const lo = start + strength;
+  const hi = end - strength;
+  for (let i = lo; i < hi; i++) {
+    const level = bars[i].high;
     let isPivot = true;
     for (let j = 1; j <= strength; j++) {
-      if (
-        bars[i].high <= bars[i - j].high ||
-        bars[i].high <= bars[i + j].high
-      ) {
+      if (level <= bars[i - j].high || level <= bars[i + j].high) {
         isPivot = false;
         break;
       }
     }
-    if (isPivot) {
-      pivots.push({ level: bars[i].high, index: i });
-    }
+    if (isPivot) pivots.push({ level, index: i - start });
   }
-
   return pivots;
 }
 
-function findPivotLows(bars: Bar[], strength: number): PivotPoint[] {
+function findPivotLows(
+  bars: Bar[],
+  start: number,
+  end: number,
+  strength: number
+): PivotPoint[] {
   const pivots: PivotPoint[] = [];
-
-  for (let i = strength; i < bars.length - strength; i++) {
+  const lo = start + strength;
+  const hi = end - strength;
+  for (let i = lo; i < hi; i++) {
+    const level = bars[i].low;
     let isPivot = true;
     for (let j = 1; j <= strength; j++) {
-      if (
-        bars[i].low >= bars[i - j].low ||
-        bars[i].low >= bars[i + j].low
-      ) {
+      if (level >= bars[i - j].low || level >= bars[i + j].low) {
         isPivot = false;
         break;
       }
     }
-    if (isPivot) {
-      pivots.push({ level: bars[i].low, index: i });
-    }
+    if (isPivot) pivots.push({ level, index: i - start });
   }
-
   return pivots;
 }
