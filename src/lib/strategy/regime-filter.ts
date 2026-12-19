@@ -1,13 +1,3 @@
-/**
- * Market Regime Filter
- *
- * Uses ADX (Average Directional Index) to measure trend strength.
- * - ADX > 25: Trending (trade normally)
- * - ADX 20-25: Weak trend (require higher confluence)
- * - ADX < 20: Ranging/choppy (skip)
- * - ATR in top 90th percentile: Volatile (skip - news/earnings)
- */
-
 import type { Bar } from "@/types/strategy";
 import { calculateATR } from "@/lib/alpaca/market-data";
 
@@ -41,10 +31,6 @@ function getMinusDM(bar: Bar, prev: Bar): number {
   return 0;
 }
 
-/**
- * Calculate ADX (Average Directional Index).
- * Standard period is 14.
- */
 export function calculateADX(bars: Bar[], period: number = 14): number {
   if (bars.length < period + 2) return 0;
 
@@ -97,9 +83,6 @@ export function calculateADX(bars: Bar[], period: number = 14): number {
   return Math.round(adx * 10) / 10;
 }
 
-/**
- * Get ATR percentile (0-100) relative to last lookback bars.
- */
 function getATRPercentile(bars: Bar[], lookback: number = 20): number {
   if (bars.length < lookback + 15) return 50;
 
@@ -117,9 +100,6 @@ function getATRPercentile(bars: Bar[], lookback: number = 20): number {
   return (rank / sorted.length) * 100;
 }
 
-/**
- * Determine market regime from bar data.
- */
 export function getMarketRegime(bars: Bar[], period: number = 14): RegimeResult {
   const adx = calculateADX(bars, period);
   const atrPercentile = getATRPercentile(bars);

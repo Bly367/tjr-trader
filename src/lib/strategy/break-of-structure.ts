@@ -1,14 +1,5 @@
 import type { Bar, BreakOfStructure } from "@/types/strategy";
 
-/**
- * Detect Break of Structure (BOS) in price action.
- *
- * BOS occurs when price breaks above a recent swing high (bullish)
- * or below a recent swing low (bearish).
- *
- * We use 5-bar pivot highs and lows as reference points.
- * A break signals a potential shift in market structure.
- */
 export function detectBreakOfStructure(
   bars: Bar[],
   pivotStrength: number = 5,
@@ -22,13 +13,12 @@ export function detectBreakOfStructure(
   const pivotHighs = findPivotHighs(recentBars, pivotStrength);
   const pivotLows = findPivotLows(recentBars, pivotStrength);
 
-  // Check for bullish BOS (price breaks above recent pivot high)
   for (let i = pivotStrength; i < recentBars.length; i++) {
     const bar = recentBars[i];
 
     for (const pivot of pivotHighs) {
       if (pivot.index < i - pivotStrength && bar.close > pivot.level) {
-        // Confirm the break: price should close above the level
+
         const alreadyBroken = bosSignals.some(
           (b) =>
             b.type === "bullish" &&
@@ -69,9 +59,6 @@ export function detectBreakOfStructure(
   return bosSignals;
 }
 
-/**
- * Get the most recent BOS signal
- */
 export function getLatestBOS(
   bosSignals: BreakOfStructure[]
 ): BreakOfStructure | null {
@@ -79,9 +66,6 @@ export function getLatestBOS(
   return bosSignals[bosSignals.length - 1];
 }
 
-/**
- * Check if BOS aligns with a given trade direction
- */
 export function isBOSAligned(
   bosSignals: BreakOfStructure[],
   direction: "bullish" | "bearish"

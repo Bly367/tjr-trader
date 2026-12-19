@@ -1,10 +1,3 @@
-/**
- * Backtesting Engine
- *
- * Replays historical bars through the TJR strategy, simulates entries/exits,
- * and computes performance metrics.
- */
-
 import { getBars } from "@/lib/alpaca/market-data";
 import { analyzeSymbol } from "@/lib/strategy/aggregator";
 import type { Bar } from "@/types/strategy";
@@ -163,7 +156,7 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
   let positionBarIndex = 0;
 
   const minLookback = 100;
-  const intradayLookback = 800; // Cap analysis window for long-range performance.
+  const intradayLookback = 800;
   const fifteenLookback = 300;
   const hourlyLookback = 300;
   let fifteenIdx = -1;

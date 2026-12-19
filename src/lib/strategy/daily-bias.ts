@@ -1,14 +1,6 @@
 import type { Bar, DailyBias } from "@/types/strategy";
 import { calculateEMA } from "@/lib/alpaca/market-data";
 
-/**
- * Determine daily bias using 1-hour chart and moving averages.
- *
- * TJR methodology: use the 1-hour MA to filter trade direction.
- * - Price above 1H 20 EMA = bullish bias -> only take longs
- * - Price below 1H 20 EMA = bearish bias -> only take shorts
- * - Price near the MA = neutral -> skip trading
- */
 export function determineDailyBias(
   hourlyBars: Bar[],
   emaPeriod: number = 20,
@@ -39,7 +31,6 @@ export function determineDailyBias(
     direction = "neutral";
   }
 
-  // Strength: how far from the MA (capped at 100)
   const strength = Math.min(
     Math.round(Math.abs(distancePercent) * 20),
     100
@@ -53,9 +44,6 @@ export function determineDailyBias(
   };
 }
 
-/**
- * Check if daily bias confirms the trade direction
- */
 export function isBiasAligned(
   bias: DailyBias,
   tradeDirection: "buy" | "sell"
@@ -66,9 +54,6 @@ export function isBiasAligned(
   return false;
 }
 
-/**
- * Get a human-readable description of the daily bias
- */
 export function describeBias(bias: DailyBias): string {
   const directionText = bias.direction.charAt(0).toUpperCase() + bias.direction.slice(1);
   const relation = bias.current_price > bias.ma_value ? "above" : "below";

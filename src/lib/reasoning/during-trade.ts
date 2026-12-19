@@ -1,14 +1,5 @@
 import type { ReasoningStep } from "@/types/trade";
 
-/**
- * During-Trade Reasoning Engine
- *
- * Monitors active trades and logs key events:
- * - Price milestones (1:1 R:R, 2:1, etc.)
- * - Stop loss adjustments
- * - Trade thesis validation
- */
-
 export interface TradeMonitorState {
   entryPrice: number;
   stopLoss: number;
@@ -30,7 +21,6 @@ export function generateDuringTradeReasoning(
     side === "buy" ? currentPrice - entryPrice : entryPrice - currentPrice;
   const currentRR = riskPerShare > 0 ? currentPnlPerShare / riskPerShare : 0;
 
-  // Price movement check
   steps.push({
     step: "Price Movement",
     description: `Current price: $${currentPrice.toFixed(2)} | Entry: $${entryPrice.toFixed(2)} | PnL per share: $${currentPnlPerShare.toFixed(2)} (${currentRR.toFixed(1)}R)`,
@@ -43,7 +33,6 @@ export function generateDuringTradeReasoning(
     },
   });
 
-  // R:R milestone check
   if (currentRR >= 1.0) {
     steps.push({
       step: "R:R Milestone",
@@ -53,7 +42,6 @@ export function generateDuringTradeReasoning(
     });
   }
 
-  // Breakeven consideration
   if (currentRR >= 1.0 && stopLoss !== entryPrice) {
     steps.push({
       step: "Breakeven Adjustment",
@@ -67,7 +55,6 @@ export function generateDuringTradeReasoning(
     });
   }
 
-  // Stop loss proximity warning
   const distanceToSL =
     side === "buy"
       ? currentPrice - stopLoss
@@ -86,7 +73,6 @@ export function generateDuringTradeReasoning(
     });
   }
 
-  // Take profit proximity
   const distanceToTP =
     side === "buy"
       ? takeProfit - currentPrice
@@ -105,7 +91,6 @@ export function generateDuringTradeReasoning(
     });
   }
 
-  // Plan adherence reminder
   steps.push({
     step: "Plan Adherence",
     description: "Stick to the trading plan. Do not move stop loss further from entry. Do not add to a losing position. Trust the analysis.",

@@ -1,16 +1,5 @@
 import type { Bar, SupplyDemandZone } from "@/types/strategy";
 
-/**
- * Identify supply and demand zones from price action.
- *
- * Demand zones: areas where price made a sharp bullish move away (institutional buying).
- * Supply zones: areas where price made a sharp bearish move away (institutional selling).
- *
- * We look for "base-rally" (demand) and "rally-drop" (supply) patterns:
- * 1. A consolidation area (small candles)
- * 2. Followed by a strong impulse move away
- * 3. The consolidation area becomes the zone
- */
 export function identifySupplyDemandZones(
   bars: Bar[],
   minImpulseMultiplier: number = 2.0,
@@ -31,7 +20,6 @@ export function identifySupplyDemandZones(
     const currentRange = Math.abs(current.high - current.low);
     const nextRange = Math.abs(next.high - next.low);
 
-    // Demand zone: small candle followed by strong bullish impulse
     if (
       currentRange < avgRange * 0.8 &&
       nextRange > avgRange * minImpulseMultiplier &&
@@ -52,7 +40,6 @@ export function identifySupplyDemandZones(
       zones.push(zone);
     }
 
-    // Supply zone: small candle followed by strong bearish impulse
     if (
       currentRange < avgRange * 0.8 &&
       nextRange > avgRange * minImpulseMultiplier &&
@@ -74,18 +61,13 @@ export function identifySupplyDemandZones(
     }
   }
 
-  // Filter: fewer touches = fresher zone = stronger
   return zones
     .filter((z) => z.touchCount <= 3)
     .sort((a, b) => b.strength - a.strength);
 }
 
-const NEAR_THRESHOLD = 0.005; // 0.5% of price
+const NEAR_THRESHOLD = 0.005;
 
-/**
- * Find the nearest demand zone: price in zone, or zone just below (within 0.5%).
- * Demand = support; we want zones we're testing or sitting in.
- */
 export function findNearestDemandZone(
   zones: SupplyDemandZone[],
   currentPrice: number
@@ -105,10 +87,6 @@ export function findNearestDemandZone(
   return below[0] || null;
 }
 
-/**
- * Find the nearest supply zone: price in zone, or zone just above (within 0.5%).
- * Supply = resistance; we want zones we're testing or sitting in.
- */
 export function findNearestSupplyZone(
   zones: SupplyDemandZone[],
   currentPrice: number
@@ -128,9 +106,6 @@ export function findNearestSupplyZone(
   return above[0] || null;
 }
 
-/**
- * Check if price is currently within a zone
- */
 export function isPriceInZone(
   price: number,
   zone: SupplyDemandZone

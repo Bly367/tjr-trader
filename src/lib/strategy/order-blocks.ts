@@ -1,17 +1,6 @@
 import type { Bar, OrderBlock } from "@/types/strategy";
 import { calculateATR, getAverageVolume } from "@/lib/alpaca/market-data";
 
-/**
- * Identify order blocks from price action.
- *
- * Order blocks are high-volume, low-range candles that indicate
- * institutional accumulation (bullish OB) or distribution (bearish OB).
- *
- * Criteria:
- * - Volume > 1.5x average volume
- * - Range < 0.5x ATR (tight candle body)
- * - Followed by a strong directional move
- */
 export function identifyOrderBlocks(
   bars: Bar[],
   volumeMultiplier: number = 1.3,
@@ -41,7 +30,6 @@ export function identifyOrderBlocks(
     const nextMove = nextBar.close - nextBar.open;
     const nextRange = nextBar.high - nextBar.low;
 
-    // Bullish order block: tight candle followed by strong bullish move
     if (nextMove > 0 && nextRange > atr * 1.0) {
       orderBlocks.push({
         type: "bullish",
@@ -52,7 +40,6 @@ export function identifyOrderBlocks(
       });
     }
 
-    // Bearish order block: tight candle followed by strong bearish move
     if (nextMove < 0 && nextRange > atr * 1.0) {
       orderBlocks.push({
         type: "bearish",
@@ -67,11 +54,8 @@ export function identifyOrderBlocks(
   return orderBlocks;
 }
 
-const OB_NEAR_THRESHOLD = 0.003; // 0.3% of price
+const OB_NEAR_THRESHOLD = 0.003;
 
-/**
- * Find the nearest bullish order block: price at OB or OB just below (within 0.3%).
- */
 export function findNearestBullishOB(
   orderBlocks: OrderBlock[],
   currentPrice: number
@@ -93,9 +77,6 @@ export function findNearestBullishOB(
   return below[0] || null;
 }
 
-/**
- * Find the nearest bearish order block: price at OB or OB just above (within 0.3%).
- */
 export function findNearestBearishOB(
   orderBlocks: OrderBlock[],
   currentPrice: number
@@ -117,15 +98,12 @@ export function findNearestBearishOB(
   return above[0] || null;
 }
 
-/**
- * Check if price is at or within an order block
- */
 export function isPriceAtOrderBlock(
   price: number,
   orderBlock: OrderBlock,
   tolerance: number = 0.003
 ): boolean {
   const range = orderBlock.high - orderBlock.low;
-  const buffer = Math.max(range * tolerance, (price * 0.002)); // at least 0.2% of price
+  const buffer = Math.max(range * tolerance, (price * 0.002));
   return price >= orderBlock.low - buffer && price <= orderBlock.high + buffer;
 }

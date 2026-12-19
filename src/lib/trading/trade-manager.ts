@@ -1,10 +1,3 @@
-/**
- * Active Position Manager
- *
- * Manages open trades: move stop to breakeven at 1R, trail at 2R+.
- * Called on every scan cycle.
- */
-
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPosition, getOrders, replaceOrder } from "@/lib/alpaca/client";
 
@@ -31,10 +24,6 @@ async function logManagementAction(
   });
 }
 
-/**
- * Manage open trades: breakeven at 1R, trail at 2R.
- * Fetches positions, matches to DB trades, updates stop-loss orders.
- */
 export async function manageOpenTrades(
   userId: string,
   apiKey: string,

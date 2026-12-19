@@ -64,7 +64,7 @@ export function Sidebar() {
 
   return (
     <div className="flex w-64 flex-col border-r border-border bg-card">
-      {/* Logo */}
+      {}
       <div className="flex h-16 items-center gap-2 px-6">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-sm">
           TJR
@@ -79,7 +79,7 @@ export function Sidebar() {
 
       <Separator />
 
-      {/* Nav */}
+      {}
       <ScrollArea className="flex-1 px-3 py-4">
         <nav className="space-y-1">
           {navigation.map((item) => (
@@ -100,7 +100,7 @@ export function Sidebar() {
         </nav>
       </ScrollArea>
 
-      {/* Disclaimer + Sign out */}
+      {}
       <div className="border-t border-border p-4 space-y-3">
         <p className="text-[10px] text-muted-foreground leading-tight">
           Not financial advice. Automated trading carries significant risk. Past performance does not guarantee future results.
