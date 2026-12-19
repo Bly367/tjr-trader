@@ -66,7 +66,6 @@ export async function POST(request: NextRequest) {
     const apiKey = settings?.alpaca_api_key || process.env.ALPACA_API_KEY;
     const secretKey = settings?.alpaca_secret_key || process.env.ALPACA_SECRET_KEY;
 
-    // Execute the trade via Alpaca
     const execResult = await executeTrade(trade, apiKey, secretKey);
 
     if (!execResult.success) {
@@ -76,7 +75,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Save trade to database
     const { data: savedTrade, error: tradeError } = await supabase
       .from("trades")
       .insert({
@@ -102,7 +100,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Save reasoning steps
     if (trade.reasoning && trade.reasoning.length > 0) {
       const reasoningRows = trade.reasoning.map((step) => ({
         trade_id: savedTrade.id,

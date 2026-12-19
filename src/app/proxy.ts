@@ -29,7 +29,6 @@ export async function proxy(request: NextRequest) {
     }
   );
 
-  // Refresh the auth session so tokens stay valid
   await supabase.auth.getUser();
 
   return supabaseResponse;

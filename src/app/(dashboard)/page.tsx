@@ -57,7 +57,7 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
+      {}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">Dashboard</h1>
@@ -75,7 +75,7 @@ export default function DashboardPage() {
         </Link>
       </div>
 
-      {/* Error Banner */}
+      {}
       {error && (
         <Card className="border-destructive">
           <CardContent className="pt-6">
@@ -87,7 +87,7 @@ export default function DashboardPage() {
         </Card>
       )}
 
-      {/* Account Overview Cards */}
+      {}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <AccountCard
           title="Portfolio Value"
@@ -122,7 +122,6 @@ export default function DashboardPage() {
         />
       </div>
 
-      {/* Active Positions */}
       <Card>
         <CardHeader>
           <CardTitle>Active Positions</CardTitle>
@@ -135,7 +134,6 @@ export default function DashboardPage() {
         </CardContent>
       </Card>
 
-      {/* Recent Trades */}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
@@ -155,7 +153,6 @@ export default function DashboardPage() {
         </CardContent>
       </Card>
 
-      {/* PDT Warning */}
       {dayTradeCount >= 2 && (
         <Card className="border-yellow-500/50 bg-yellow-500/5">
           <CardContent className="pt-6">

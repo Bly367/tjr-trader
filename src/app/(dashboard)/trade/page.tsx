@@ -120,7 +120,7 @@ export default function TradePage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
+
       <div>
         <h1 className="text-3xl font-bold">New Trade</h1>
         <p className="text-muted-foreground">
@@ -129,7 +129,7 @@ export default function TradePage() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Trade Setup Form */}
+
         <Card>
           <CardHeader>
             <CardTitle>Trade Setup</CardTitle>
@@ -138,7 +138,7 @@ export default function TradePage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            {/* Symbol Selection */}
+
             <div className="space-y-2">
               <Label htmlFor="symbol">Symbol</Label>
               <Input
@@ -164,7 +164,6 @@ export default function TradePage() {
 
             <Separator />
 
-            {/* Risk Amount */}
             <div className="space-y-2">
               <Label htmlFor="risk">Risk Amount ($)</Label>
               <div className="relative">
@@ -188,7 +187,6 @@ export default function TradePage() {
               </p>
             </div>
 
-            {/* R:R Ratio */}
             <div className="space-y-2">
               <Label htmlFor="rr">Reward:Risk Ratio</Label>
               <Select value={rrRatio} onValueChange={setRrRatio}>
@@ -209,7 +207,7 @@ export default function TradePage() {
 
             <Separator />
 
-            {/* Analyze Button */}
+            {}
             <Button
               onClick={handleAnalyze}
               disabled={analyzing || !symbol.trim()}
@@ -234,7 +232,7 @@ export default function TradePage() {
               )}
             </Button>
 
-            {/* Trade Summary */}
+            {}
             {analysis && (
               <>
                 <Separator />
@@ -304,7 +302,7 @@ export default function TradePage() {
           </CardContent>
         </Card>
 
-        {/* Reasoning Chain Panel */}
+        {}
         <Card>
           <CardHeader>
             <CardTitle>Strategy Analysis</CardTitle>

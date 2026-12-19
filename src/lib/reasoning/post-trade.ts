@@ -1,15 +1,5 @@
 import type { ReasoningStep } from "@/types/trade";
 
-/**
- * Post-Trade Reasoning Engine
- *
- * Generates a review of the completed trade including:
- * - Outcome summary
- * - Strategy compliance score
- * - Lessons learned
- * - Performance analysis
- */
-
 export interface TradeOutcome {
   entryPrice: number;
   exitPrice: number;
@@ -41,7 +31,6 @@ export function generatePostTradeReasoning(
     ? exitPrice <= stopLoss
     : exitPrice >= stopLoss;
 
-  // Step 1: Outcome Summary
   steps.push({
     step: "Trade Outcome",
     description: `${isWin ? "WIN" : "LOSS"}: ${side.toUpperCase()} closed at $${exitPrice.toFixed(2)} | PnL: $${pnl.toFixed(2)} (${actualRR.toFixed(1)}R) | Duration: ${formatDuration(durationMinutes)}`,
@@ -57,7 +46,6 @@ export function generatePostTradeReasoning(
     },
   });
 
-  // Step 2: Target Analysis
   if (hitTarget) {
     steps.push({
       step: "Target Analysis",
@@ -86,7 +74,6 @@ export function generatePostTradeReasoning(
     });
   }
 
-  // Step 3: Strategy Compliance
   const complianceScore = calculateComplianceScore(outcome);
   steps.push({
     step: "Strategy Compliance",
@@ -98,7 +85,6 @@ export function generatePostTradeReasoning(
     },
   });
 
-  // Step 4: Risk Management Review
   const riskManaged = Math.abs(pnl) <= riskAmount * 1.1;
   steps.push({
     step: "Risk Management Review",
@@ -113,7 +99,6 @@ export function generatePostTradeReasoning(
     },
   });
 
-  // Step 5: Lessons Learned
   const lessons = generateLessons(outcome);
   steps.push({
     step: "Lessons Learned",
@@ -128,15 +113,12 @@ export function generatePostTradeReasoning(
 function calculateComplianceScore(outcome: TradeOutcome): number {
   let score = 0;
 
-  // Pre-trade analysis quality (40 points)
   score += Math.min(outcome.preTradeScore * 0.4, 40);
 
-  // Risk management (30 points)
   const withinRisk = Math.abs(outcome.pnl) <= outcome.riskAmount * 1.1;
   if (withinRisk) score += 30;
   else score += 15;
 
-  // Execution (30 points)
   const hitTarget =
     outcome.side === "buy"
       ? outcome.exitPrice >= outcome.takeProfit
@@ -147,9 +129,9 @@ function calculateComplianceScore(outcome: TradeOutcome): number {
       : outcome.exitPrice >= outcome.stopLoss;
 
   if (hitTarget || hitStopLoss) {
-    score += 30; // Let the trade play out (good discipline)
+    score += 30;
   } else {
-    score += 10; // Manual exit (may indicate emotional decision)
+    score += 10;
   }
 
   return Math.round(score);

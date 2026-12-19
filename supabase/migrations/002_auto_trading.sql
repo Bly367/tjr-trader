@@ -1,4 +1,3 @@
--- Auto-trading configuration columns on user_settings
 ALTER TABLE user_settings
   ADD COLUMN IF NOT EXISTS auto_mode_enabled BOOLEAN DEFAULT FALSE NOT NULL,
   ADD COLUMN IF NOT EXISTS auto_max_trades_per_day INTEGER DEFAULT 3 NOT NULL,
@@ -9,7 +8,6 @@ ALTER TABLE user_settings
   ADD COLUMN IF NOT EXISTS auto_dry_run BOOLEAN DEFAULT TRUE NOT NULL,
   ADD COLUMN IF NOT EXISTS auto_risk_amount NUMERIC(12,4) DEFAULT 10 NOT NULL;
 
--- Global engine state (single row, kill switch)
 CREATE TABLE IF NOT EXISTS auto_engine_state (
   id TEXT PRIMARY KEY DEFAULT 'global',
   enabled BOOLEAN DEFAULT FALSE NOT NULL,
@@ -21,7 +19,6 @@ CREATE TABLE IF NOT EXISTS auto_engine_state (
 INSERT INTO auto_engine_state (id, enabled) VALUES ('global', FALSE)
 ON CONFLICT (id) DO NOTHING;
 
--- Decision log for blocked/executed auto trades (audit trail)
 CREATE TABLE IF NOT EXISTS auto_decision_log (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
@@ -39,11 +36,9 @@ CREATE INDEX IF NOT EXISTS idx_auto_decision_log_created_at ON auto_decision_log
 ALTER TABLE auto_engine_state ENABLE ROW LEVEL SECURITY;
 ALTER TABLE auto_decision_log ENABLE ROW LEVEL SECURITY;
 
--- RLS: users can read engine state (for dashboard)
 CREATE POLICY "Anyone can read engine state" ON auto_engine_state
   FOR SELECT USING (true);
 
--- Only service role can update engine state (via admin client)
--- RLS: users can view own decision logs
 CREATE POLICY "Users can view own decision logs" ON auto_decision_log
   FOR SELECT USING (auth.uid() = user_id);
+
