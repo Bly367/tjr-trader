@@ -1,10 +1,3 @@
-/**
- * Trade Status Sync
- *
- * Syncs Alpaca order/position statuses back to the trades table.
- * Critical for: daily loss stop enforcement, accurate trade counts, PnL tracking.
- */
-
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPositions, getOrders } from "@/lib/alpaca/client";
 
@@ -13,12 +6,6 @@ export interface SyncResult {
   errors: string[];
 }
 
-/**
- * Sync trade statuses from Alpaca to the database.
- * - Pending trades: if entry order filled, set status to "open"
- * - Open trades: if position closed (not in Alpaca positions), set status to "closed" with PnL
- * - Cancelled orders: update status to "cancelled"
- */
 export async function syncTradeStatuses(
   userId: string,
   apiKey: string,

@@ -2,18 +2,6 @@ import type { ReasoningStep, TradeSide } from "@/types/trade";
 import type { AggregatedSignal, DailyBias, SupplyDemandZone, OrderBlock, FairValueGap, BreakOfStructure } from "@/types/strategy";
 import type { SignalDetail } from "@/lib/strategy/aggregator";
 
-/**
- * Pre-Trade Reasoning Engine
- *
- * Generates a detailed reasoning chain for every trade decision,
- * following TJR's pre-trade checklist:
- * 1. News check
- * 2. Daily bias confirmation
- * 3. Zone identification
- * 4. Confluence score
- * 5. Risk/Reward verification
- * 6. Position sizing
- */
 export function generatePreTradeReasoning(
   symbol: string,
   signal: AggregatedSignal,
@@ -27,7 +15,6 @@ export function generatePreTradeReasoning(
   const side: TradeSide = signal.side;
   const riskPercent = ((riskAmount / accountBalance) * 100).toFixed(2);
 
-  // Step 1: News Check
   steps.push({
     step: "News Check",
     description: `Checking for major news events affecting ${symbol}. Note: Automated news checking is not yet integrated. Please verify manually that no major earnings, FOMC, or economic data releases are imminent.`,
@@ -38,7 +25,6 @@ export function generatePreTradeReasoning(
     },
   });
 
-  // Step 2: Daily Bias
   const bias: DailyBias = signal.signals.daily_bias;
   const biasAligned =
     (side === "buy" && bias.direction === "bullish") ||
@@ -60,7 +46,6 @@ export function generatePreTradeReasoning(
     },
   });
 
-  // Step 3: Zone Identification
   const sdZone: SupplyDemandZone | null = signal.signals.supply_demand;
   const orderBlock: OrderBlock | null = signal.signals.order_block;
 
@@ -98,7 +83,6 @@ export function generatePreTradeReasoning(
     });
   }
 
-  // Step 4: Confluence Score
   const confluenceItems = signalDetails
     .filter((d) => d.found)
     .map((d) => d.name);
@@ -119,7 +103,6 @@ export function generatePreTradeReasoning(
     },
   });
 
-  // Step 5: Risk/Reward Verification
   const riskPerShare = Math.abs(signal.entry_price - signal.stop_loss);
   const rewardPerShare = Math.abs(signal.take_profit - signal.entry_price);
   const actualRR = riskPerShare > 0 ? rewardPerShare / riskPerShare : 0;
@@ -138,7 +121,6 @@ export function generatePreTradeReasoning(
     },
   });
 
-  // Step 6: Position Sizing
   const riskPercentPasses = parseFloat(riskPercent) <= 2;
 
   steps.push({
@@ -157,9 +139,6 @@ export function generatePreTradeReasoning(
   return steps;
 }
 
-/**
- * Check if all pre-trade reasoning steps pass
- */
 export function allPreTradeStepsPass(steps: ReasoningStep[]): boolean {
   const criticalSteps = ["Confluence Score", "Risk/Reward Verification", "Position Size"];
   return criticalSteps.every((stepName) => {
@@ -168,5 +147,4 @@ export function allPreTradeStepsPass(steps: ReasoningStep[]): boolean {
   });
 }
 
-// Re-export FairValueGap and BreakOfStructure types for use in reasoning descriptions
 export type { FairValueGap, BreakOfStructure };

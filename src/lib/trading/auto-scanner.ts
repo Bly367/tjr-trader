@@ -1,27 +1,3 @@
-/**
- * Auto-Trading Scanner
- *
- * Orchestrates one full scan cycle:
- *   1. Check engine kill-switch (auto_engine_state.enabled)
- *   2. Load users with auto_mode_enabled = true
- *   3. For each user, sync open positions from Alpaca (unless skipPositionManagement)
- *   4. For each symbol in the user's watchlist:
- *        a. Run risk governance checks (session → daily limit → loss stop → cooldown → risk%)
- *        b. Run strategy analysis and prepare trade
- *        c. If dry-run, log and skip
- *        d. Otherwise, execute bracket order and persist to DB
- *   5. Update engine state with scan summary
- *
- * Dry-run mode:
- *   The `auto_dry_run` column defaults to TRUE in user_settings.
- *   This is intentional: new users should see decisions logged before live money
- *   is at risk. The UI and these logs make dry-run status unmistakable.
- *
- * IMPORTANT: Remove or rotate any localhost debug fetch calls before deploying.
- * The `#region agent log` blocks that appeared in an earlier version have been
- * removed. All observability now flows through autoLog (see logger.ts).
- */
-
 import { createAdminClient } from "@/lib/supabase/admin";
 import { analyzeAndPrepare, executeTrade } from "./executor";
 import { checkRiskGovernance } from "./risk-governance";
@@ -30,10 +6,6 @@ import { manageOpenTrades } from "./trade-manager";
 import { normalizeHhmm, getSessionContext } from "./market-session";
 import { autoLog } from "./logger";
 import type { TradeAnalysis } from "@/types/trade";
-
-// ---------------------------------------------------------------------------
-// Public types
-// ---------------------------------------------------------------------------
 
 export interface AutoScannerConfig {
   dryRun: boolean;
@@ -52,10 +24,7 @@ export interface AutoScanOptions {
   diagnostics?: boolean;
   forceDryRun?: boolean;
   skipPositionManagement?: boolean;
-  /**
-   * Debug only: simulate ET time for session window check (e.g. "14:30").
-   * Never set this in production cron calls.
-   */
+
   simulateSessionEt?: string;
 }
 
@@ -104,10 +73,6 @@ export interface UserAutoSettings {
   default_rr_ratio: number;
 }
 
-// ---------------------------------------------------------------------------
-// Supabase helpers
-// ---------------------------------------------------------------------------
-
 async function getEngineEnabled(): Promise<boolean> {
   const supabase = createAdminClient();
   const { data, error } = await supabase
@@ -143,9 +108,7 @@ async function getUsersWithAutoMode(): Promise<UserAutoSettings[]> {
 
 async function getTodayTradeCount(userId: string): Promise<number> {
   const supabase = createAdminClient();
-  // "today" uses UTC dates. For the US equity session (9:30–16:00 ET),
-  // the UTC date always matches the ET calendar date during trading hours,
-  // so no ET-day conversion is needed here.
+
   const today = new Date().toISOString().split("T")[0];
   const { count, error } = await supabase
     .from("trades")
@@ -301,10 +264,6 @@ async function persistTrade(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Risk-config action map
-// ---------------------------------------------------------------------------
-
 const RISK_REASON_TO_ACTION: Record<string, ScanDecisionAction> = {
   max_trades: "blocked_daily_limit",
   daily_loss: "blocked_daily_loss",
@@ -317,10 +276,6 @@ function riskReasonToAction(reason: string | undefined): ScanDecisionAction {
   if (!reason || reason === "ok") return "blocked_risk";
   return RISK_REASON_TO_ACTION[reason] ?? "blocked_risk";
 }
-
-// ---------------------------------------------------------------------------
-// Main scanner
-// ---------------------------------------------------------------------------
 
 const BATCH_SIZE = 4;
 const DEFAULT_WATCHLIST = ["AAPL", "MSFT", "TSLA", "NVDA", "SPY"];
@@ -348,7 +303,6 @@ export async function runAutoScan(
     simulateSessionEt: options.simulateSessionEt ?? null,
   });
 
-  // ── 1. Engine kill-switch ─────────────────────────────────────────────────
   const engineEnabled = await getEngineEnabled();
   if (!engineEnabled) {
     autoLog.warn("SCAN_ABORT", "Engine disabled (kill switch is OFF)", {
@@ -359,7 +313,6 @@ export async function runAutoScan(
   }
   autoLog.info("SCHEDULE_CHECK", "Engine is enabled", { engineEnabled: true });
 
-  // ── 2. Users with auto mode ───────────────────────────────────────────────
   const users = await getUsersWithAutoMode();
   if (users.length === 0) {
     autoLog.warn("SCAN_ABORT", "No users with auto_mode_enabled = true", {
@@ -373,11 +326,9 @@ export async function runAutoScan(
     userCount: users.length,
   });
 
-  // Fall-back API keys from server environment (shared / paper key)
   const envApiKey = process.env.ALPACA_API_KEY;
   const envSecretKey = process.env.ALPACA_SECRET_KEY;
 
-  // ── 3. Per-user scan ──────────────────────────────────────────────────────
   for (const user of users) {
     const userApiKey = user.alpaca_api_key || envApiKey;
     const userSecretKey = user.alpaca_secret_key || envSecretKey;
@@ -391,7 +342,6 @@ export async function runAutoScan(
       continue;
     }
 
-    // Resolve and validate session window up-front so it appears in logs once
     const sessionStart = normalizeHhmm(user.auto_session_start);
     const sessionEnd = normalizeHhmm(user.auto_session_end);
     const sessionCtx = getSessionContext(sessionStart, sessionEnd, {
@@ -412,7 +362,6 @@ export async function runAutoScan(
       simulated: sessionCtx.simulated,
     });
 
-    // ── Account info ────────────────────────────────────────────────────────
     let accountInfo: { balance: number; buyingPower: number };
     try {
       accountInfo = await getAccountInfo(userApiKey, userSecretKey);
@@ -424,7 +373,6 @@ export async function runAutoScan(
       continue;
     }
 
-    // ── Position management ─────────────────────────────────────────────────
     if (!options.skipPositionManagement) {
       try {
         await syncTradeStatuses(user.user_id, userApiKey, userSecretKey);
@@ -473,7 +421,6 @@ export async function runAutoScan(
     const symbols: string[] =
       user.watchlist?.length ? user.watchlist : DEFAULT_WATCHLIST;
 
-    // ── Batch scan ──────────────────────────────────────────────────────────
     for (let i = 0; i < symbols.length; i += BATCH_SIZE) {
       const batch = symbols.slice(i, i + BATCH_SIZE);
 
@@ -482,7 +429,6 @@ export async function runAutoScan(
           scanned++;
           const symbolStartMs = Date.now();
 
-          // ── Risk governance ─────────────────────────────────────────────
           const lastTrade = await getLastClosedTradeForSymbol(user.user_id, symbol);
 
           const riskCheck = checkRiskGovernance(riskConfig, {
@@ -526,7 +472,6 @@ export async function runAutoScan(
             return;
           }
 
-          // ── Strategy analysis ────────────────────────────────────────────
           autoLog.info("SETUP_ANALYSIS", `Running strategy analysis for ${symbol}`, {
             userId: user.user_id,
             symbol,
@@ -613,7 +558,6 @@ export async function runAutoScan(
             dryRun: isDryRun,
           });
 
-          // ── Dry-run gate ─────────────────────────────────────────────────
           if (isDryRun) {
             blocked++;
             const dryRunReason = `DRY-RUN: setup valid (score ${result.trade.confidence_score}) — would place ${result.trade.entry_type} ${result.trade.side} ${result.trade.quantity} ${symbol} @ $${result.trade.entry_price.toFixed(2)}, SL $${result.trade.stop_loss.toFixed(2)}, TP $${result.trade.take_profit.toFixed(2)}`;
@@ -660,7 +604,6 @@ export async function runAutoScan(
             return;
           }
 
-          // ── Live execution ────────────────────────────────────────────────
           autoLog.info("ORDER_SUBMIT", `Submitting bracket order for ${symbol}`, {
             userId: user.user_id,
             symbol,
@@ -746,8 +689,6 @@ export async function runAutoScan(
         })
       );
 
-      // Surface any unexpected Promise rejections (should never happen, but
-      // if they do they would silently swallow the symbol otherwise)
       batchResults.forEach((r, idx) => {
         if (r.status === "rejected") {
           blocked++;
@@ -772,7 +713,6 @@ export async function runAutoScan(
     }
   }
 
-  // ── Final summary ─────────────────────────────────────────────────────────
   const summary =
     decisions.length > 0
       ? `${scanned} scanned, ${executed} executed, ${blocked} blocked`

@@ -1,0 +1,162 @@
+[
+  {
+    "path": "market-session/et-conversion",
+    "input": "realistic×20k",
+    "beforeMedianMs": 1066.9773440000008,
+    "afterMedianMs": 2.0732300000000237,
+    "speedupMedian": 514.64,
+    "beforeP95Ms": 1096.569849,
+    "afterP95Ms": 2.284246000000053,
+    "speedupP95": 480.06
+  },
+  {
+    "path": "market-session/et-conversion",
+    "input": "large×200k",
+    "beforeMedianMs": 10874.281382999994,
+    "afterMedianMs": 18.037548000000015,
+    "speedupMedian": 602.87,
+    "beforeP95Ms": 11043.147118999994,
+    "afterP95Ms": 18.540211999999997,
+    "speedupP95": 595.63
+  },
+  {
+    "path": "market-session/hours-and-bars",
+    "input": "realistic×10k",
+    "beforeMedianMs": 3526.157447999998,
+    "afterMedianMs": 21.701596000000052,
+    "speedupMedian": 162.48,
+    "beforeP95Ms": 6339.527718999991,
+    "afterP95Ms": 35.840057,
+    "speedupP95": 176.88
+  },
+  {
+    "path": "regime-indicator-signal",
+    "input": "realistic×200 analyze",
+    "beforeMedianMs": 61.15134900000703,
+    "afterMedianMs": 21.846967999999947,
+    "speedupMedian": 2.8,
+    "beforeP95Ms": 62.05287200000021,
+    "afterP95Ms": 23.677212000000054,
+    "speedupP95": 2.62
+  },
+  {
+    "path": "regime-indicator-signal",
+    "input": "large×40 analyze",
+    "beforeMedianMs": 23.787956000000122,
+    "afterMedianMs": 6.086875000000077,
+    "speedupMedian": 3.91,
+    "beforeP95Ms": 24.435794000004535,
+    "afterP95Ms": 6.292611999999963,
+    "speedupP95": 3.88
+  },
+  {
+    "path": "scheduler-boundary-math",
+    "input": "realistic×50k boundaries",
+    "beforeMedianMs": 6.464538000000175,
+    "afterMedianMs": 1.9777609999999868,
+    "speedupMedian": 3.27,
+    "beforeP95Ms": 8.055584000001545,
+    "afterP95Ms": 2.0187000000000808,
+    "speedupP95": 3.99
+  },
+  {
+    "path": "scheduler-boundary-math",
+    "input": "large×500k boundaries",
+    "beforeMedianMs": 51.155345999999554,
+    "afterMedianMs": 6.176286000000005,
+    "speedupMedian": 8.28,
+    "beforeP95Ms": 58.81968400000187,
+    "afterP95Ms": 6.926518999999985,
+    "speedupP95": 8.49
+  },
+  {
+    "path": "equity-stats-aggregation",
+    "input": "realistic 2k trades",
+    "beforeMedianMs": 0.46395800000755116,
+    "afterMedianMs": 0.34951999999998407,
+    "speedupMedian": 1.33,
+    "beforeP95Ms": 1.3051390000036918,
+    "afterP95Ms": 1.1298849999999447,
+    "speedupP95": 1.16
+  },
+  {
+    "path": "equity-stats-aggregation",
+    "input": "large 50k trades",
+    "beforeMedianMs": 9.548112999997102,
+    "afterMedianMs": 5.741363000000092,
+    "speedupMedian": 1.66,
+    "beforeP95Ms": 4416.909090000016,
+    "afterP95Ms": 8.837569999999914,
+    "speedupP95": 499.79
+  },
+  {
+    "path": "api-db-query-path",
+    "input": "realistic 2k ledger filter/sort",
+    "beforeMedianMs": 58.870112000004156,
+    "afterMedianMs": 0.5704570000000331,
+    "speedupMedian": 103.2,
+    "beforeP95Ms": 62.8262939999986,
+    "afterP95Ms": 0.5912590000000364,
+    "speedupP95": 106.26
+  },
+  {
+    "path": "api-db-query-path",
+    "input": "large 50k ledger filter/sort",
+    "beforeMedianMs": 327.47363699998823,
+    "afterMedianMs": 9.71009099999992,
+    "speedupMedian": 33.73,
+    "beforeP95Ms": 337.8181099999929,
+    "afterP95Ms": 9.743015000000014,
+    "speedupP95": 34.67
+  },
+  {
+    "path": "backtest-engine",
+    "input": "realistic 800/300 bars",
+    "beforeMedianMs": 112.10252000001492,
+    "afterMedianMs": 32.44766400000003,
+    "speedupMedian": 3.45,
+    "beforeP95Ms": 127.60896199999843,
+    "afterP95Ms": 36.002218000000084,
+    "speedupP95": 3.54
+  },
+  {
+    "path": "backtest-engine",
+    "input": "large 4000/1500 bars",
+    "beforeMedianMs": 1057.8179010000022,
+    "afterMedianMs": 276.9433339999996,
+    "speedupMedian": 3.82,
+    "beforeP95Ms": 1065.3692089999968,
+    "afterP95Ms": 280.98840500000006,
+    "speedupP95": 3.79
+  },
+  {
+    "path": "tool/tsc",
+    "input": "npx tsc --noEmit",
+    "beforeMedianMs": 1926.8614529999904,
+    "afterMedianMs": 1854.3012669999998,
+    "speedupMedian": 1.04,
+    "beforeP95Ms": 2341.188070000004,
+    "afterP95Ms": 2386.284062,
+    "speedupP95": 0.98
+  },
+  {
+    "path": "tool/eslint",
+    "input": "npx eslint .",
+    "beforeMedianMs": 3829.972952000011,
+    "afterMedianMs": 3701.098393,
+    "speedupMedian": 1.03,
+    "beforeP95Ms": 4078.475513000012,
+    "afterP95Ms": 3734.5856139999996,
+    "speedupP95": 1.09
+  },
+  {
+    "path": "tool/vitest",
+    "input": "npm test",
+    "beforeMedianMs": 864.4814910000132,
+    "afterMedianMs": 1089.9303440000003,
+    "speedupMedian": 0.79,
+    "beforeP95Ms": 886.1584319999965,
+    "afterP95Ms": 1107.5448450000004,
+    "speedupP95": 0.8
+  }
+]

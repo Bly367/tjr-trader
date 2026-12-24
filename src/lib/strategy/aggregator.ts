@@ -8,23 +8,6 @@ import { detectCandleConfirmation } from "./candle-patterns";
 import { getMarketRegime } from "./regime-filter";
 import { calculateATR } from "@/lib/alpaca/market-data";
 
-/**
- * The Signal Aggregator is the brain of the TJR strategy engine.
- *
- * It combines all individual signals and scores setups based on confluence:
- * - Supply/Demand zones (25 points)
- * - Order blocks (20 points)
- * - Fair value gaps (15 points)
- * - Break of structure (15 points)
- * - Daily bias alignment (15 points)
- * - Candle confirmation (10 points)
- *
- * Tradeability thresholds:
- * - Trending strong: 70+
- * - Trending weak: 75+
- * - Ranging: 78+
- * Plus candle confirmation OR very high confluence (75+).
- */
 export interface AnalysisResult {
   signal: AggregatedSignal | null;
   details: SignalDetail[];
@@ -40,31 +23,19 @@ export interface SignalDetail {
   description: string;
 }
 
-export interface AnalyzeOptions {
-  /** When false, skip human-readable detail strings (backtests / hot loops). Default true. */
-  includeDetails?: boolean;
-}
-
 export function analyzeSymbol(
   intradayBars: Bar[],
   hourlyBars: Bar[],
   currentPrice: number,
   rrRatio: number = 3.0,
-  fifteenMinBars?: Bar[],
-  options?: AnalyzeOptions
+  fifteenMinBars?: Bar[]
 ): AnalysisResult {
-  const includeDetails = options?.includeDetails !== false;
   const details: SignalDetail[] = [];
   let totalScore = 0;
 
-  const pushDetail = (d: SignalDetail) => {
-    if (includeDetails) details.push(d);
-  };
-
-  // 0. Market Regime filter - skip only volatile (trailing window inside getMarketRegime)
   const regimeResult = getMarketRegime(intradayBars);
   if (regimeResult.regime === "volatile") {
-    pushDetail({
+    details.push({
       name: "Market Regime",
       found: false,
       score: 0,
@@ -81,7 +52,7 @@ export function analyzeSymbol(
 
   const confluenceThreshold =
     regimeResult.regime === "ranging" ? 78 : regimeResult.adx >= 25 ? 70 : 75;
-  pushDetail({
+  details.push({
     name: "Market Regime",
     found: true,
     score: 0,
@@ -92,7 +63,6 @@ export function analyzeSymbol(
         : `Trending (ADX ${regimeResult.adx})${regimeResult.adx < 25 ? " - weak, require 75+ confluence" : ""}`,
   });
 
-  // 1. Supply & Demand Zones (25 points)
   const sdZones = identifySupplyDemandZones(intradayBars);
   const nearestDemand = findNearestDemandZone(sdZones, currentPrice);
   const nearestSupply = findNearestSupplyZone(sdZones, currentPrice);
@@ -108,7 +78,7 @@ export function analyzeSymbol(
   const sdScore = atDemandZone || atSupplyZone ? 25 : (nearDemand || nearSupply ? 15 : 0);
   totalScore += sdScore;
 
-  pushDetail({
+  details.push({
     name: "Supply/Demand Zone",
     found: sdFound,
     score: sdScore,
@@ -124,12 +94,6 @@ export function analyzeSymbol(
             : "No nearby supply/demand zone found",
   });
 
-  // Max after SD: OB20 + FVG15 + BOS15 + bias15 + candle10 = 75
-  if (totalScore + 75 < confluenceThreshold) {
-    return { signal: null, details, totalScore, tradeable: false };
-  }
-
-  // 2. Order Blocks (20 points)
   const orderBlocks = identifyOrderBlocks(intradayBars);
   const nearestBullishOB = findNearestBullishOB(orderBlocks, currentPrice);
   const nearestBearishOB = findNearestBearishOB(orderBlocks, currentPrice);
@@ -140,7 +104,7 @@ export function analyzeSymbol(
   const obScore = (atBullishOB || atBearishOB) ? 20 : (obFound ? 10 : 0);
   totalScore += obScore;
 
-  pushDetail({
+  details.push({
     name: "Order Block",
     found: obFound,
     score: obScore,
@@ -156,14 +120,6 @@ export function analyzeSymbol(
             : "No order blocks identified",
   });
 
-  // Max remaining: FVG 15 + BOS 15 + bias 15 + candle 10 = 55.
-  // If current total + 55 cannot reach threshold, skip the rest (same tradeable result).
-  const remainingMax = 55;
-  if (totalScore + remainingMax < confluenceThreshold) {
-    return { signal: null, details, totalScore, tradeable: false };
-  }
-
-  // 3. Fair Value Gaps (15 points)
   const fvgs = identifyFairValueGaps(intradayBars);
   const nearestBullishFVG = findNearestBullishFVG(fvgs, currentPrice);
   const nearestBearishFVG = findNearestBearishFVG(fvgs, currentPrice);
@@ -172,7 +128,7 @@ export function analyzeSymbol(
   const fvgScore = fvgFound ? 15 : 0;
   totalScore += fvgScore;
 
-  pushDetail({
+  details.push({
     name: "Fair Value Gap",
     found: fvgFound,
     score: fvgScore,
@@ -184,7 +140,6 @@ export function analyzeSymbol(
         : "No unfilled fair value gaps nearby",
   });
 
-  // 4. Break of Structure (15 points) - Multi-TF: 15Min alignment for full score
   const bosSignals5m = detectBreakOfStructure(intradayBars);
   const bosAlignedBullish5m = isBOSAligned(bosSignals5m, "bullish");
   const bosAlignedBearish5m = isBOSAligned(bosSignals5m, "bearish");
@@ -212,7 +167,7 @@ export function analyzeSymbol(
 
   const bosFound = bosFound5m || bosAligned15m;
   const bosAlignedBearish = bosAlignedBearish5m;
-  pushDetail({
+  details.push({
     name: "Break of Structure",
     found: !!bosFound,
     score: bosScore,
@@ -224,12 +179,11 @@ export function analyzeSymbol(
         : "No recent break of structure detected",
   });
 
-  // 5. Daily Bias (15 points)
   const bias = determineDailyBias(hourlyBars);
   const biasScore = bias.direction !== "neutral" ? 15 : 0;
   totalScore += biasScore;
 
-  pushDetail({
+  details.push({
     name: "Daily Bias",
     found: bias.direction !== "neutral",
     score: biasScore,
@@ -240,16 +194,12 @@ export function analyzeSymbol(
         : "Neutral bias -- price near moving average, no clear direction",
   });
 
-  // Determine trade direction (needed for candle confirmation)
   let side: "buy" | "sell" = "buy";
   if (bias.direction === "bearish" || (atSupplyZone && bosAlignedBearish)) {
     side = "sell";
   }
 
-  // 6. Candle Confirmation (10 points) - REQUIRED for entry
-  const atrBars =
-    intradayBars.length > 30 ? intradayBars.slice(-30) : intradayBars;
-  const atr = calculateATR(atrBars);
+  const atr = calculateATR(intradayBars);
   let zoneHigh: number;
   let zoneLow: number;
   if (side === "buy") {
@@ -264,7 +214,7 @@ export function analyzeSymbol(
   const candleResult = detectCandleConfirmation(intradayBars, zoneHigh, zoneLow, side);
   totalScore += candleResult.score;
 
-  pushDetail({
+  details.push({
     name: "Candle Confirmation",
     found: candleResult.confirmed,
     score: candleResult.score,
@@ -272,7 +222,6 @@ export function analyzeSymbol(
     description: candleResult.description,
   });
 
-  // Trade if threshold met AND (candle confirmed OR confluence is very strong)
   const tradeable =
     totalScore >= confluenceThreshold &&
     (candleResult.confirmed || totalScore >= 75);
@@ -281,7 +230,6 @@ export function analyzeSymbol(
     return { signal: null, details, totalScore, tradeable };
   }
 
-  // Calculate entry, stop loss, and take profit
   const entryPrice = currentPrice;
   let stopLoss: number;
   let takeProfit: number;
