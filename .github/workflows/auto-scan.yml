@@ -1,33 +1,3 @@
-# Auto-Trade Scan — FALLBACK / MANUAL RECOVERY ONLY
-#
-# IMPORTANT: cron-job.org is the PRIMARY scheduler.
-# This workflow is NOT the primary 5-minute trigger. It exists as a
-# fallback for manual recovery when cron-job.org is unavailable.
-#
-# Why cron-job.org instead of this workflow as primary:
-#   • GitHub Actions scheduled workflows can be delayed by 10–30+ minutes
-#     under high-load conditions — unsuitable for time-sensitive 5-min scans.
-#   • GitHub Actions deactivates scheduled workflows after 60 days of
-#     repository inactivity, creating silent failures.
-#   • cron-job.org free tier is reliable, low-latency, and designed
-#     specifically for recurring HTTP triggers.
-#
-# Primary trigger:
-#   cron-job.org → POST https://your-app.vercel.app/api/auto-trade/trigger
-#   Header: x-cron-secret: <CRON_SECRET>
-#   Schedule: every 5 minutes
-#
-# This workflow:
-#   • Is NOT scheduled — must be triggered manually from the GitHub Actions tab.
-#   • Can be used for manual scan recovery if cron-job.org was briefly down.
-#   • Calls the same /api/auto-trade/trigger endpoint (checkpoint-aware).
-#
-# See docs/architecture/vercel-plus-cronjoborg-setup.md for full setup.
-#
-# Required GitHub Actions secrets (Settings → Secrets → Actions):
-#   CRON_SECRET   Must match the CRON_SECRET env var in your Vercel deployment.
-#   DEPLOY_URL    Base URL of your deployed app, e.g. https://yourapp.vercel.app
-
 name: Auto-Trade Scan (Manual Recovery)
 
 on:
@@ -108,3 +78,4 @@ jobs:
           except Exception as e:
             print(f'Could not parse JSON: {e}')
           " 2>/dev/null || echo "(JSON parse skipped)"
+

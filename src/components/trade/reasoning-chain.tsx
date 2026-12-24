@@ -34,7 +34,7 @@ export function ReasoningChain({ steps, loading, totalScore }: ReasoningChainPro
 
   return (
     <div className="space-y-4">
-      {/* Score Summary */}
+      {}
       {totalScore !== undefined && (
         <div className="flex items-center gap-4 p-4 rounded-lg bg-muted/30">
           <div className="flex-1">
@@ -66,7 +66,6 @@ export function ReasoningChain({ steps, loading, totalScore }: ReasoningChainPro
         </div>
       )}
 
-      {/* Checklist Summary */}
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <span className="text-green-500 font-medium">{passedCount} passed</span>
         <span>/</span>
@@ -78,7 +77,6 @@ export function ReasoningChain({ steps, loading, totalScore }: ReasoningChainPro
         )}
       </div>
 
-      {/* Reasoning Steps */}
       <div className="space-y-2">
         {steps.map((step, index) => (
           <Card
@@ -91,7 +89,7 @@ export function ReasoningChain({ steps, loading, totalScore }: ReasoningChainPro
           >
             <CardContent className="p-4">
               <div className="flex items-start gap-3">
-                {/* Status Icon */}
+
                 <div
                   className={`mt-0.5 shrink-0 flex h-5 w-5 items-center justify-center rounded-full ${
                     step.passed

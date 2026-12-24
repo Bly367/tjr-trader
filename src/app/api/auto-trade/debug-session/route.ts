@@ -3,15 +3,6 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionDebugInfo } from "@/lib/trading/risk-governance";
 import { normalizeHhmm } from "@/lib/trading/market-session";
 
-/**
- * GET /api/auto-trade/debug-session
- *
- * Returns the session window check values (current ET time, inWindow, etc.)
- * so you can debug session issues without waiting for market hours.
- *
- * Query params:
- *   - simulateEt=14:30 - Pretend it's 2:30 PM ET to test "in session" logic
- */
 export async function GET(request: NextRequest) {
   const supabase = await createClient();
   const {
