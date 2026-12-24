@@ -1,0 +1,183 @@
+{
+  "phase": "after",
+  "capturedAt": "2026-12-19T20:37:31.509Z",
+  "node": "v22.24.0",
+  "results": [
+    {
+      "path": "market-session/et-conversion",
+      "input": "realistic×20k",
+      "iterations": 8,
+      "stats": {
+        "medianMs": 2.0732300000000237,
+        "p95Ms": 2.284246000000053,
+        "meanMs": 2.0380382500000067,
+        "n": 8
+      }
+    },
+    {
+      "path": "market-session/et-conversion",
+      "input": "large×200k",
+      "iterations": 5,
+      "stats": {
+        "medianMs": 18.037548000000015,
+        "p95Ms": 18.540211999999997,
+        "meanMs": 18.0988018,
+        "n": 5
+      }
+    },
+    {
+      "path": "market-session/hours-and-bars",
+      "input": "realistic×10k",
+      "iterations": 8,
+      "stats": {
+        "medianMs": 21.701596000000052,
+        "p95Ms": 35.840057,
+        "meanMs": 25.861578499999986,
+        "n": 8
+      }
+    },
+    {
+      "path": "regime-indicator-signal",
+      "input": "realistic×200 analyze",
+      "iterations": 6,
+      "stats": {
+        "medianMs": 21.846967999999947,
+        "p95Ms": 23.677212000000054,
+        "meanMs": 21.941661333333325,
+        "n": 6
+      }
+    },
+    {
+      "path": "regime-indicator-signal",
+      "input": "large×40 analyze",
+      "iterations": 5,
+      "stats": {
+        "medianMs": 6.086875000000077,
+        "p95Ms": 6.292611999999963,
+        "meanMs": 6.110026599999969,
+        "n": 5
+      }
+    },
+    {
+      "path": "scheduler-boundary-math",
+      "input": "realistic×50k boundaries",
+      "iterations": 8,
+      "stats": {
+        "medianMs": 1.9777609999999868,
+        "p95Ms": 2.0187000000000808,
+        "meanMs": 1.9643456249999929,
+        "n": 8
+      }
+    },
+    {
+      "path": "scheduler-boundary-math",
+      "input": "large×500k boundaries",
+      "iterations": 5,
+      "stats": {
+        "medianMs": 6.176286000000005,
+        "p95Ms": 6.926518999999985,
+        "meanMs": 6.255064799999991,
+        "n": 5
+      }
+    },
+    {
+      "path": "equity-stats-aggregation",
+      "input": "realistic 2k trades",
+      "iterations": 10,
+      "stats": {
+        "medianMs": 0.34951999999998407,
+        "p95Ms": 1.1298849999999447,
+        "meanMs": 0.49112379999996847,
+        "n": 10
+      }
+    },
+    {
+      "path": "equity-stats-aggregation",
+      "input": "large 50k trades",
+      "iterations": 8,
+      "stats": {
+        "medianMs": 5.741363000000092,
+        "p95Ms": 8.837569999999914,
+        "meanMs": 6.632432750000021,
+        "n": 8
+      }
+    },
+    {
+      "path": "api-db-query-path",
+      "input": "realistic 2k ledger filter/sort",
+      "iterations": 10,
+      "stats": {
+        "medianMs": 0.5704570000000331,
+        "p95Ms": 0.5912590000000364,
+        "meanMs": 0.5747429000000011,
+        "n": 10
+      }
+    },
+    {
+      "path": "api-db-query-path",
+      "input": "large 50k ledger filter/sort",
+      "iterations": 6,
+      "stats": {
+        "medianMs": 9.71009099999992,
+        "p95Ms": 9.743015000000014,
+        "meanMs": 9.716821666666684,
+        "n": 6
+      }
+    },
+    {
+      "path": "backtest-engine",
+      "input": "realistic 800/300 bars",
+      "iterations": 5,
+      "stats": {
+        "medianMs": 32.44766400000003,
+        "p95Ms": 36.002218000000084,
+        "meanMs": 33.33040140000003,
+        "n": 5
+      }
+    },
+    {
+      "path": "backtest-engine",
+      "input": "large 4000/1500 bars",
+      "iterations": 3,
+      "stats": {
+        "medianMs": 276.9433339999996,
+        "p95Ms": 280.98840500000006,
+        "meanMs": 277.9176716666664,
+        "n": 3
+      }
+    },
+    {
+      "path": "tool/tsc",
+      "input": "npx tsc --noEmit",
+      "iterations": 2,
+      "stats": {
+        "medianMs": 1854.3012669999998,
+        "p95Ms": 2386.284062,
+        "meanMs": 2120.2926645,
+        "n": 2
+      }
+    },
+    {
+      "path": "tool/eslint",
+      "input": "npx eslint .",
+      "iterations": 2,
+      "stats": {
+        "medianMs": 3701.098393,
+        "p95Ms": 3734.5856139999996,
+        "meanMs": 3717.8420035,
+        "n": 2
+      }
+    },
+    {
+      "path": "tool/vitest",
+      "input": "npm test",
+      "iterations": 2,
+      "stats": {
+        "medianMs": 1089.9303440000003,
+        "p95Ms": 1107.5448450000004,
+        "meanMs": 1098.7375945000003,
+        "n": 2
+      }
+    }
+  ]
+}

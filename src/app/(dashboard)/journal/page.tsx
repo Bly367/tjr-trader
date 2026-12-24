@@ -48,7 +48,6 @@ export default function JournalPage() {
         setTrades(data);
       }
     } catch {
-      // Silently fail
     } finally {
       setLoading(false);
     }
@@ -58,7 +57,6 @@ export default function JournalPage() {
     fetchTrades();
   }, [fetchTrades]);
 
-  // Calculate stats
   const closedTrades = trades.filter((t) => t.status === "closed" && t.pnl !== null);
   const wins = closedTrades.filter((t) => t.pnl! > 0);
   const losses = closedTrades.filter((t) => t.pnl! < 0);
@@ -75,7 +73,7 @@ export default function JournalPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
+
       <div>
         <h1 className="text-3xl font-bold">Trade Journal</h1>
         <p className="text-muted-foreground">
@@ -83,7 +81,6 @@ export default function JournalPage() {
         </p>
       </div>
 
-      {/* Stats Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="pb-2">
@@ -150,7 +147,7 @@ export default function JournalPage() {
         </Card>
       </div>
 
-      {/* Trades Table */}
+      {}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
@@ -271,7 +268,6 @@ export default function JournalPage() {
         </CardContent>
       </Card>
 
-      {/* Trade Detail Modal */}
       <TradeDetail
         trade={selectedTrade}
         open={detailOpen}

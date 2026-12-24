@@ -83,7 +83,7 @@ export interface AggregatedSignal {
   stop_loss: number;
   take_profit: number;
   confidence_score: number;
-  zone_high?: number; // For limit order entry
+  zone_high?: number;
   zone_low?: number;
   signals: {
     supply_demand: SupplyDemandZone | null;

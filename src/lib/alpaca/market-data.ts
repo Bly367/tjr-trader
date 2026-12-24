@@ -64,7 +64,20 @@ export async function getBars(
     pageToken = data.next_page_token ?? null;
   } while (pageToken);
 
-  return (fetchAll ? allBars : allBars.slice(0, limit)).map(alpacaBarToBar);
+  const sliced = fetchAll ? allBars : allBars.slice(0, limit);
+  const out: Bar[] = new Array(sliced.length);
+  for (let i = 0; i < sliced.length; i++) {
+    const bar = sliced[i];
+    out[i] = {
+      timestamp: bar.t,
+      open: bar.o,
+      high: bar.h,
+      low: bar.l,
+      close: bar.c,
+      volume: bar.v,
+    };
+  }
+  return out;
 }
 
 export async function getLatestQuote(
@@ -93,105 +106,63 @@ export async function getLatestQuote(
   };
 }
 
-export async function getSnapshot(
-  symbol: string,
-  apiKey?: string,
-  secretKey?: string
-): Promise<{
-  latestTrade: { price: number; size: number; timestamp: string };
-  latestQuote: AlpacaQuote;
-  dailyBar: Bar;
-}> {
-  const url = `${DATA_BASE_URL}/v2/stocks/${symbol}/snapshot?feed=iex`;
-  const response = await fetch(url, {
-    headers: getHeaders(apiKey, secretKey),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Snapshot error (${response.status}): ${errorText}`);
-  }
-
-  const data = await response.json();
-  return {
-    latestTrade: {
-      price: data.latestTrade.p,
-      size: data.latestTrade.s,
-      timestamp: data.latestTrade.t,
-    },
-    latestQuote: {
-      symbol,
-      ask_price: data.latestQuote.ap,
-      ask_size: data.latestQuote.as,
-      bid_price: data.latestQuote.bp,
-      bid_size: data.latestQuote.bs,
-      timestamp: data.latestQuote.t,
-    },
-    dailyBar: alpacaBarToBar(data.dailyBar),
-  };
-}
-
-function alpacaBarToBar(bar: AlpacaBar): Bar {
-  return {
-    timestamp: bar.t,
-    open: bar.o,
-    high: bar.h,
-    low: bar.l,
-    close: bar.c,
-    volume: bar.v,
-  };
-}
-
 export function calculateATR(bars: Bar[], period: number = 14): number {
   if (bars.length < period + 1) return 0;
 
-  const trueRanges: number[] = [];
-  for (let i = 1; i < bars.length; i++) {
+  let atr = 0;
+  for (let i = 1; i <= period; i++) {
     const high = bars[i].high;
     const low = bars[i].low;
     const prevClose = bars[i - 1].close;
-    const tr = Math.max(high - low, Math.abs(high - prevClose), Math.abs(low - prevClose));
-    trueRanges.push(tr);
+    const hl = high - low;
+    const hc = high - prevClose;
+    const lc = prevClose - low;
+    const absHc = hc < 0 ? -hc : hc;
+    const absLc = lc < 0 ? -lc : lc;
+    atr += hl > absHc ? (hl > absLc ? hl : absLc) : absHc > absLc ? absHc : absLc;
   }
+  atr /= period;
 
-  let atr = trueRanges.slice(0, period).reduce((s, v) => s + v, 0) / period;
-  for (let i = period; i < trueRanges.length; i++) {
-    atr = (atr * (period - 1) + trueRanges[i]) / period;
+  for (let i = period + 1; i < bars.length; i++) {
+    const high = bars[i].high;
+    const low = bars[i].low;
+    const prevClose = bars[i - 1].close;
+    const hl = high - low;
+    const hc = high - prevClose;
+    const lc = prevClose - low;
+    const absHc = hc < 0 ? -hc : hc;
+    const absLc = lc < 0 ? -lc : lc;
+    const tr = hl > absHc ? (hl > absLc ? hl : absLc) : absHc > absLc ? absHc : absLc;
+    atr = (atr * (period - 1) + tr) / period;
   }
 
   return atr;
 }
 
-export function calculateSMA(bars: Bar[], period: number): number[] {
-  const closes = bars.map((b) => b.close);
-  const sma: number[] = [];
-  for (let i = period - 1; i < closes.length; i++) {
-    const sum = closes.slice(i - period + 1, i + 1).reduce((s, v) => s + v, 0);
-    sma.push(sum / period);
-  }
-  return sma;
-}
-
 export function calculateEMA(bars: Bar[], period: number): number[] {
-  const closes = bars.map((b) => b.close);
-  if (closes.length < period) return [];
+  if (bars.length < period) return [];
 
   const multiplier = 2 / (period + 1);
-  const ema: number[] = [];
+  const ema: number[] = new Array(bars.length - period + 1);
+  let sum = 0;
+  for (let i = 0; i < period; i++) sum += bars[i].close;
+  let prev = sum / period;
+  ema[0] = prev;
 
-  const sma = closes.slice(0, period).reduce((s, v) => s + v, 0) / period;
-  ema.push(sma);
-
-  for (let i = period; i < closes.length; i++) {
-    const val = (closes[i] - ema[ema.length - 1]) * multiplier + ema[ema.length - 1];
-    ema.push(val);
+  let outIdx = 1;
+  for (let i = period; i < bars.length; i++) {
+    prev = (bars[i].close - prev) * multiplier + prev;
+    ema[outIdx++] = prev;
   }
 
   return ema;
 }
 
 export function getAverageVolume(bars: Bar[], period: number = 20): number {
-  const recentBars = bars.slice(-period);
-  if (recentBars.length === 0) return 0;
-  return recentBars.reduce((sum, bar) => sum + bar.volume, 0) / recentBars.length;
+  const n = bars.length;
+  if (n === 0) return 0;
+  const start = n > period ? n - period : 0;
+  let sum = 0;
+  for (let i = start; i < n; i++) sum += bars[i].volume;
+  return sum / (n - start);
 }

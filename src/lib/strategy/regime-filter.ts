@@ -1,15 +1,4 @@
-/**
- * Market Regime Filter
- *
- * Uses ADX (Average Directional Index) to measure trend strength.
- * - ADX > 25: Trending (trade normally)
- * - ADX 20-25: Weak trend (require higher confluence)
- * - ADX < 20: Ranging/choppy (skip)
- * - ATR in top 90th percentile: Volatile (skip - news/earnings)
- */
-
 import type { Bar } from "@/types/strategy";
-import { calculateATR } from "@/lib/alpaca/market-data";
 
 export type MarketRegime = "trending" | "ranging" | "volatile";
 
@@ -20,76 +9,64 @@ export interface RegimeResult {
 }
 
 function getTrueRange(bar: Bar, prevClose: number): number {
-  return Math.max(
-    bar.high - bar.low,
-    Math.abs(bar.high - prevClose),
-    Math.abs(bar.low - prevClose)
-  );
+  const hl = bar.high - bar.low;
+  const hc = bar.high - prevClose;
+  const lc = prevClose - bar.low;
+  const absHc = hc < 0 ? -hc : hc;
+  const absLc = lc < 0 ? -lc : lc;
+  return hl > absHc ? (hl > absLc ? hl : absLc) : absHc > absLc ? absHc : absLc;
 }
 
-function getPlusDM(bar: Bar, prev: Bar): number {
-  const upMove = bar.high - prev.high;
-  const downMove = prev.low - bar.low;
-  if (upMove > downMove && upMove > 0) return upMove;
-  return 0;
-}
-
-function getMinusDM(bar: Bar, prev: Bar): number {
-  const upMove = bar.high - prev.high;
-  const downMove = prev.low - bar.low;
-  if (downMove > upMove && downMove > 0) return downMove;
-  return 0;
-}
-
-/**
- * Calculate ADX (Average Directional Index).
- * Standard period is 14.
- */
 export function calculateADX(bars: Bar[], period: number = 14): number {
   if (bars.length < period + 2) return 0;
 
-  const tr: number[] = [];
-  const plusDM: number[] = [];
-  const minusDM: number[] = [];
+  const n = bars.length - 1;
+  const tr = new Float64Array(n);
+  const plusDM = new Float64Array(n);
+  const minusDM = new Float64Array(n);
 
   for (let i = 1; i < bars.length; i++) {
-    tr.push(getTrueRange(bars[i], bars[i - 1].close));
-    plusDM.push(getPlusDM(bars[i], bars[i - 1]));
-    minusDM.push(getMinusDM(bars[i], bars[i - 1]));
+    const bar = bars[i];
+    const prev = bars[i - 1];
+    const idx = i - 1;
+    tr[idx] = getTrueRange(bar, prev.close);
+    const upMove = bar.high - prev.high;
+    const downMove = prev.low - bar.low;
+    plusDM[idx] = upMove > downMove && upMove > 0 ? upMove : 0;
+    minusDM[idx] = downMove > upMove && downMove > 0 ? downMove : 0;
   }
 
-  const smooth = (arr: number[], len: number): number[] => {
-    const out: number[] = [];
-    let sum = arr.slice(0, len).reduce((s, v) => s + v, 0);
-    out.push(sum);
-    for (let i = len; i < arr.length; i++) {
-      sum = sum - sum / len + arr[i];
-      out.push(sum);
+  let atr = 0;
+  let plusSmooth = 0;
+  let minusSmooth = 0;
+  for (let i = 0; i < period; i++) {
+    atr += tr[i];
+    plusSmooth += plusDM[i];
+    minusSmooth += minusDM[i];
+  }
+
+  const dxLen = n - period + 1;
+  if (dxLen < 2) return 0;
+
+  const dx = new Float64Array(dxLen);
+  for (let i = period - 1; i < n; i++) {
+    if (i >= period) {
+      atr = atr - atr / period + tr[i];
+      plusSmooth = plusSmooth - plusSmooth / period + plusDM[i];
+      minusSmooth = minusSmooth - minusSmooth / period + minusDM[i];
     }
-    return out;
-  };
-
-  const atr = smooth(tr, period);
-  const plusDMSmooth = smooth(plusDM, period);
-  const minusDMSmooth = smooth(minusDM, period);
-
-  const plusDI: number[] = [];
-  const minusDI: number[] = [];
-  for (let i = 0; i < atr.length; i++) {
-    plusDI.push(atr[i] > 0 ? (100 * plusDMSmooth[i]) / atr[i] : 0);
-    minusDI.push(atr[i] > 0 ? (100 * minusDMSmooth[i]) / atr[i] : 0);
+    const plusDI = atr > 0 ? (100 * plusSmooth) / atr : 0;
+    const minusDI = atr > 0 ? (100 * minusSmooth) / atr : 0;
+    const sum = plusDI + minusDI;
+    const diff = plusDI > minusDI ? plusDI - minusDI : minusDI - plusDI;
+    dx[i - (period - 1)] = sum > 0 ? (100 * diff) / sum : 0;
   }
 
-  const dx: number[] = [];
-  for (let i = 0; i < plusDI.length; i++) {
-    const sum = plusDI[i] + minusDI[i];
-    const diff = Math.abs(plusDI[i] - minusDI[i]);
-    dx.push(sum > 0 ? (100 * diff) / sum : 0);
-  }
+  if (dx.length < period) return 0;
 
-  if (dx.length < 2) return 0;
-
-  let adx = dx.slice(0, period).reduce((s, v) => s + v, 0) / period;
+  let adx = 0;
+  for (let i = 0; i < period; i++) adx += dx[i];
+  adx /= period;
   for (let i = period; i < dx.length; i++) {
     adx = (adx * (period - 1) + dx[i]) / period;
   }
@@ -97,60 +74,50 @@ export function calculateADX(bars: Bar[], period: number = 14): number {
   return Math.round(adx * 10) / 10;
 }
 
-/**
- * Get ATR percentile (0-100) relative to last lookback bars.
- */
-function getATRPercentile(bars: Bar[], lookback: number = 20): number {
-  if (bars.length < lookback + 15) return 50;
-
-  const atrPeriod = 14;
-  const atrs: number[] = [];
-  for (let i = lookback; i < bars.length; i++) {
-    const slice = bars.slice(i - atrPeriod - 1, i + 1);
-    atrs.push(calculateATR(slice, atrPeriod));
+function atrOnRollingSlice(bars: Bar[], endIdx: number, period: number): number {
+  const start = endIdx - period - 1;
+  if (start < 0) return 0;
+  let atr = 0;
+  for (let i = start + 1; i <= start + period; i++) {
+    atr += getTrueRange(bars[i], bars[i - 1].close);
   }
-
-  if (atrs.length === 0) return 50;
-  const current = atrs[atrs.length - 1];
-  const sorted = [...atrs].sort((a, b) => a - b);
-  const rank = sorted.filter((v) => v <= current).length;
-  return (rank / sorted.length) * 100;
+  atr /= period;
+  atr =
+    (atr * (period - 1) + getTrueRange(bars[endIdx], bars[endIdx - 1].close)) /
+    period;
+  return atr;
 }
 
-/**
- * Determine market regime from bar data.
- */
+function getATRPercentile(bars: Bar[], lookback: number = 20): number {
+  const atrPeriod = 14;
+  if (bars.length < lookback + 15) return 50;
+
+  const atrs = new Float64Array(bars.length - lookback);
+  let n = 0;
+  for (let i = lookback; i < bars.length; i++) {
+    atrs[n++] = atrOnRollingSlice(bars, i, atrPeriod);
+  }
+  if (n === 0) return 50;
+
+  const current = atrs[n - 1];
+  let rank = 0;
+  for (let i = 0; i < n; i++) {
+    if (atrs[i] <= current) rank++;
+  }
+  return (rank / n) * 100;
+}
+
 export function getMarketRegime(bars: Bar[], period: number = 14): RegimeResult {
   const adx = calculateADX(bars, period);
   const atrPercentile = getATRPercentile(bars);
 
   if (atrPercentile >= 90) {
-    return {
-      regime: "volatile",
-      adx,
-      atrPercentile,
-    };
-  }
-
-  if (adx >= 25) {
-    return {
-      regime: "trending",
-      adx,
-      atrPercentile,
-    };
+    return { regime: "volatile", adx, atrPercentile };
   }
 
   if (adx >= 20) {
-    return {
-      regime: "trending",
-      adx,
-      atrPercentile,
-    };
+    return { regime: "trending", adx, atrPercentile };
   }
 
-  return {
-    regime: "ranging",
-    adx,
-    atrPercentile,
-  };
+  return { regime: "ranging", adx, atrPercentile };
 }

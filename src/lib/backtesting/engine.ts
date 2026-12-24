@@ -1,13 +1,7 @@
-/**
- * Backtesting Engine
- *
- * Replays historical bars through the TJR strategy, simulates entries/exits,
- * and computes performance metrics.
- */
-
 import { getBars } from "@/lib/alpaca/market-data";
 import { analyzeSymbol } from "@/lib/strategy/aggregator";
 import type { Bar } from "@/types/strategy";
+import { aggregateEquityStats } from "./equity-stats";
 
 export interface BacktestConfig {
   symbol: string;
@@ -52,52 +46,90 @@ export interface BacktestResult {
   barsLoaded15m: number;
 }
 
+export interface BacktestBarsConfig {
+  symbol: string;
+  riskAmount: number;
+  rrRatio?: number;
+  initialCapital?: number;
+}
+
 function downSampleToHourly(bars: Bar[]): Bar[] {
   if (bars.length === 0) return [];
-  const hourly: Bar[] = [];
-  const byHour = new Map<string, Bar[]>();
 
-  for (const bar of bars) {
-    const ts = new Date(bar.timestamp);
-    const key = `${ts.getUTCFullYear()}-${ts.getUTCMonth()}-${ts.getUTCDate()}-${ts.getUTCHours()}`;
-    if (!byHour.has(key)) byHour.set(key, []);
-    byHour.get(key)!.push(bar);
+  type Agg = {
+    timestamp: string;
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+    volume: number;
+    key: number;
+  };
+
+  const order: number[] = [];
+  const map = new Map<number, Agg>();
+
+  for (let i = 0; i < bars.length; i++) {
+    const bar = bars[i];
+    const ms = Date.parse(bar.timestamp);
+    const key = Math.floor(ms / 3_600_000);
+    let agg = map.get(key);
+    if (!agg) {
+      agg = {
+        timestamp: bar.timestamp,
+        open: bar.open,
+        high: bar.high,
+        low: bar.low,
+        close: bar.close,
+        volume: bar.volume,
+        key,
+      };
+      map.set(key, agg);
+      order.push(key);
+    } else {
+      if (bar.high > agg.high) agg.high = bar.high;
+      if (bar.low < agg.low) agg.low = bar.low;
+      agg.close = bar.close;
+      agg.volume += bar.volume;
+    }
   }
 
-  for (const [, group] of Array.from(byHour.entries()).sort()) {
-    const first = group[0];
-    const last = group[group.length - 1];
-    hourly.push({
-      timestamp: first.timestamp,
-      open: first.open,
-      high: Math.max(...group.map((b) => b.high)),
-      low: Math.min(...group.map((b) => b.low)),
-      close: last.close,
-      volume: group.reduce((s, b) => s + b.volume, 0),
-    });
+  order.sort((a, b) => a - b);
+  const hourly: Bar[] = new Array(order.length);
+  for (let i = 0; i < order.length; i++) {
+    const agg = map.get(order[i])!;
+    hourly[i] = {
+      timestamp: agg.timestamp,
+      open: agg.open,
+      high: agg.high,
+      low: agg.low,
+      close: agg.close,
+      volume: agg.volume,
+    };
   }
-
-  return hourly.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  return hourly;
 }
 
 function simulateExit(
   bars: Bar[],
   startIndex: number,
   side: "buy" | "sell",
-  entry: number,
   stopLoss: number,
   takeProfit: number
 ): { exitIndex: number; exitPrice: number; reason: SimulatedTrade["exitReason"] } {
-  for (let i = startIndex + 1; i < bars.length; i++) {
-    const bar = bars[i];
-    if (side === "buy") {
+  if (side === "buy") {
+    for (let i = startIndex + 1; i < bars.length; i++) {
+      const bar = bars[i];
       if (bar.low <= stopLoss) {
         return { exitIndex: i, exitPrice: stopLoss, reason: "stop" };
       }
       if (bar.high >= takeProfit) {
         return { exitIndex: i, exitPrice: takeProfit, reason: "target" };
       }
-    } else {
+    }
+  } else {
+    for (let i = startIndex + 1; i < bars.length; i++) {
+      const bar = bars[i];
       if (bar.high >= stopLoss) {
         return { exitIndex: i, exitPrice: stopLoss, reason: "stop" };
       }
@@ -114,45 +146,48 @@ function simulateExit(
   };
 }
 
-export async function runBacktest(config: BacktestConfig): Promise<BacktestResult> {
+function emptyResult(bars5mLen: number, bars15mLen: number): BacktestResult {
+  return {
+    trades: [],
+    totalTrades: 0,
+    winningTrades: 0,
+    losingTrades: 0,
+    winRate: 0,
+    totalPnl: 0,
+    maxDrawdown: 0,
+    maxDrawdownPercent: 0,
+    profitFactor: 0,
+    avgRR: 0,
+    equityCurve: [],
+    barsLoaded5m: bars5mLen,
+    barsLoaded15m: bars15mLen,
+  };
+}
+
+export function runBacktestOnBars(
+  bars5m: Bar[],
+  bars15m: Bar[],
+  config: BacktestBarsConfig
+): BacktestResult {
   const {
     symbol,
-    startDate,
-    endDate,
     riskAmount,
     rrRatio = 3,
     initialCapital = 10000,
-    apiKey,
-    secretKey,
   } = config;
 
-  const [bars5m, bars15m] = await Promise.all([
-    getBars(symbol, "5Min", startDate, endDate, 0, apiKey, secretKey),
-    getBars(symbol, "15Min", startDate, endDate, 0, apiKey, secretKey),
-  ]);
-
   if (bars5m.length < 100) {
-    return {
-      trades: [],
-      totalTrades: 0,
-      winningTrades: 0,
-      losingTrades: 0,
-      winRate: 0,
-      totalPnl: 0,
-      maxDrawdown: 0,
-      maxDrawdownPercent: 0,
-      profitFactor: 0,
-      avgRR: 0,
-      equityCurve: [],
-      barsLoaded5m: bars5m.length,
-      barsLoaded15m: bars15m.length,
-    };
+    return emptyResult(bars5m.length, bars15m.length);
   }
 
   const hourlyBars = downSampleToHourly(bars5m);
-  const bars5mTs = bars5m.map((b) => new Date(b.timestamp).getTime());
-  const bars15mTs = bars15m.map((b) => new Date(b.timestamp).getTime());
-  const hourlyTs = hourlyBars.map((b) => new Date(b.timestamp).getTime());
+  const bars5mTs = new Float64Array(bars5m.length);
+  for (let i = 0; i < bars5m.length; i++) bars5mTs[i] = Date.parse(bars5m[i].timestamp);
+  const bars15mTs = new Float64Array(bars15m.length);
+  for (let i = 0; i < bars15m.length; i++) bars15mTs[i] = Date.parse(bars15m[i].timestamp);
+  const hourlyTs = new Float64Array(hourlyBars.length);
+  for (let i = 0; i < hourlyBars.length; i++) hourlyTs[i] = Date.parse(hourlyBars[i].timestamp);
+
   const trades: SimulatedTrade[] = [];
   let inPosition = false;
   let positionSide: "buy" | "sell" | null = null;
@@ -163,7 +198,7 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
   let positionBarIndex = 0;
 
   const minLookback = 100;
-  const intradayLookback = 800; // Cap analysis window for long-range performance.
+  const intradayLookback = 800;
   const fifteenLookback = 300;
   const hourlyLookback = 300;
   let fifteenIdx = -1;
@@ -175,7 +210,6 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
         bars5m,
         positionBarIndex,
         positionSide!,
-        positionEntry,
         positionSL,
         positionTP
       );
@@ -261,59 +295,51 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
     }
   }
 
-  const totalPnl = trades.reduce((s, t) => s + t.pnl, 0);
-  const winningTrades = trades.filter((t) => t.pnl > 0).length;
-  const losingTrades = trades.filter((t) => t.pnl <= 0).length;
-  const grossProfit = trades.filter((t) => t.pnl > 0).reduce((s, t) => s + t.pnl, 0);
-  const grossLoss = Math.abs(trades.filter((t) => t.pnl < 0).reduce((s, t) => s + t.pnl, 0));
-  const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? Infinity : 0;
-  const avgRR =
-    trades.length > 0
-      ? trades.reduce((s, t) => s + t.rMultiple, 0) / trades.length
-      : 0;
-
-  let equity = initialCapital;
-  let peak = initialCapital;
-  let maxDrawdown = 0;
-  const equityCurve: { barIndex: number; equity: number }[] = [
-    { barIndex: minLookback, equity: initialCapital },
-  ];
-
-  for (const t of trades) {
-    const tradePnl = Number.isFinite(t.pnl) ? t.pnl : 0;
-    equity += tradePnl;
-    peak = Math.max(peak, equity);
-    maxDrawdown = Math.max(maxDrawdown, peak - equity);
-    equityCurve.push({
-      barIndex: t.entryBarIndex + t.barsHeld,
-      equity,
-    });
-  }
-
-  const finalBarIndex = Math.max(minLookback, bars5m.length - 1);
-  if (equityCurve[equityCurve.length - 1]?.barIndex !== finalBarIndex) {
-    equityCurve.push({ barIndex: finalBarIndex, equity });
-  }
-
-  const maxCurvePoints = 300;
-  const equityCurveSampled =
-    equityCurve.length <= maxCurvePoints
-      ? equityCurve
-      : equityCurve.filter((_, idx) => idx % Math.ceil(equityCurve.length / maxCurvePoints) === 0);
+  const stats = aggregateEquityStats(
+    trades,
+    initialCapital,
+    minLookback,
+    Math.max(minLookback, bars5m.length - 1)
+  );
 
   return {
     trades,
-    totalTrades: trades.length,
-    winningTrades,
-    losingTrades,
-    winRate: trades.length > 0 ? (winningTrades / trades.length) * 100 : 0,
-    totalPnl,
-    maxDrawdown,
-    maxDrawdownPercent: initialCapital > 0 ? (maxDrawdown / initialCapital) * 100 : 0,
-    profitFactor,
-    avgRR,
-    equityCurve: equityCurveSampled,
+    totalTrades: stats.totalTrades,
+    winningTrades: stats.winningTrades,
+    losingTrades: stats.losingTrades,
+    winRate: stats.winRate,
+    totalPnl: stats.totalPnl,
+    maxDrawdown: stats.maxDrawdown,
+    maxDrawdownPercent: stats.maxDrawdownPercent,
+    profitFactor: stats.profitFactor,
+    avgRR: stats.avgRR,
+    equityCurve: stats.equityCurve,
     barsLoaded5m: bars5m.length,
     barsLoaded15m: bars15m.length,
   };
+}
+
+export async function runBacktest(config: BacktestConfig): Promise<BacktestResult> {
+  const {
+    symbol,
+    startDate,
+    endDate,
+    riskAmount,
+    rrRatio = 3,
+    initialCapital = 10000,
+    apiKey,
+    secretKey,
+  } = config;
+
+  const [bars5m, bars15m] = await Promise.all([
+    getBars(symbol, "5Min", startDate, endDate, 0, apiKey, secretKey),
+    getBars(symbol, "15Min", startDate, endDate, 0, apiKey, secretKey),
+  ]);
+
+  return runBacktestOnBars(bars5m, bars15m, {
+    symbol,
+    riskAmount,
+    rrRatio,
+    initialCapital,
+  });
 }

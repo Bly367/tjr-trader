@@ -1,21 +1,5 @@
-/**
- * Auto-Trader Structured Logger
- *
- * Provides consistent, human-scannable log lines for the entire auto-trading
- * pipeline. Every log line follows the format:
- *
- *   [AUTO_TRADER][TAG] message | {"key":"value",...}
- *
- * This makes it trivial to grep production logs by tag, symbol, or userId.
- *
- * Usage:
- *   autoLog.info("SCAN_START", "Scan triggered", { trigger: "cron", utcTime: "..." })
- *   autoLog.warn("SESSION_CHECK", "Outside window", { etTime: "10:31", ... })
- *   autoLog.error("ERROR", "Order rejected", { symbol: "AAPL", reason: "..." })
- */
-
 export type LogTag =
-  // Existing tags
+
   | "SCAN_START"
   | "SCAN_COMPLETE"
   | "SCAN_ABORT"
@@ -28,7 +12,7 @@ export type LogTag =
   | "ORDER_RESULT"
   | "ENV_CHECK"
   | "ERROR"
-  // Scheduler / trigger lifecycle tags
+
   | "TRIGGER_RECEIVED"
   | "AUTH_VALIDATED"
   | "ENV_VALIDATED"
@@ -83,7 +67,7 @@ export interface LogPayload {
   executed?: number;
   blocked?: number;
   elapsedMs?: number;
-  // Scheduler / checkpoint fields
+
   triggerSource?: string;
   boundaryTs?: string;
   lastCheckpoint?: string | null;

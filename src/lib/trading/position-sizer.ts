@@ -1,13 +1,3 @@
-/**
- * Position Sizer
- *
- * Calculates the correct position size based on:
- * - Risk amount (e.g., $10)
- * - Entry price and stop loss distance
- * - Account buying power validation
- * - Support for fractional shares
- */
-
 export interface PositionSizeInput {
   accountBalance: number;
   buyingPower: number;
@@ -33,7 +23,6 @@ export function calculatePositionSize(
   const { accountBalance, buyingPower, riskAmount, entryPrice, stopLoss, side } = input;
   const warnings: string[] = [];
 
-  // Calculate risk per share
   const riskPerShare =
     side === "buy"
       ? entryPrice - stopLoss
@@ -51,13 +40,10 @@ export function calculatePositionSize(
     };
   }
 
-  // Calculate quantity based on risk
   let quantity = riskAmount / riskPerShare;
 
-  // Calculate total cost
   let totalCost = quantity * entryPrice;
 
-  // Check buying power
   if (totalCost > buyingPower) {
     quantity = buyingPower / entryPrice;
     totalCost = quantity * entryPrice;
@@ -66,7 +52,6 @@ export function calculatePositionSize(
     );
   }
 
-  // Check risk percentage
   const actualRisk = quantity * riskPerShare;
   const riskPercent = (actualRisk / accountBalance) * 100;
 
@@ -76,7 +61,6 @@ export function calculatePositionSize(
     );
   }
 
-  // Round quantity for fractional shares (Alpaca supports fractional)
   quantity = Math.floor(quantity * 10000) / 10000;
 
   if (quantity <= 0) {
@@ -102,9 +86,6 @@ export function calculatePositionSize(
   };
 }
 
-/**
- * Validate that a trade respects TJR risk management rules
- */
 export function validateRiskManagement(
   riskAmount: number,
   accountBalance: number,

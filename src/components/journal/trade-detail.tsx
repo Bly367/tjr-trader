@@ -77,7 +77,6 @@ export function TradeDetail({ trade, open, onClose }: TradeDetailProps) {
 
         <Separator />
 
-        {/* Trade Parameters */}
         <div className="grid grid-cols-3 gap-4 text-sm">
           <div>
             <p className="text-muted-foreground">Entry Price</p>
@@ -109,7 +108,7 @@ export function TradeDetail({ trade, open, onClose }: TradeDetailProps) {
           </div>
         </div>
 
-        {/* P&L */}
+        {}
         {trade.pnl !== null && (
           <>
             <Separator />
@@ -128,7 +127,7 @@ export function TradeDetail({ trade, open, onClose }: TradeDetailProps) {
           </>
         )}
 
-        {/* Reasoning Chain */}
+        {}
         <Separator />
         <div>
           <h3 className="font-semibold mb-3">Trade Reasoning</h3>

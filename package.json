@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "bench": "tsx scripts/perf-benchmark.ts",
     "timing": "bash scripts/timing/run-all.sh",
     "verify": "npx tsx scripts/timing/verify-playwright.mts"
   },
@@ -25,12 +26,9 @@
     "react-dom": "19.2.3",
     "recharts": "^3.7.0",
     "sonner": "^2.0.7",
-    "tailwind-merge": "^3.4.1",
-    "zod": "^4.3.6",
-    "zustand": "^5.0.11"
+    "tailwind-merge": "^3.4.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.58.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
@@ -39,7 +37,6 @@
     "eslint-config-next": "16.1.6",
     "fast-check": "^5.0.0",
     "playwright": "^1.58.2",
-    "puppeteer": "^24.37.3",
     "shadcn": "^3.8.5",
     "tailwindcss": "^4",
     "tsx": "^4.23.16",

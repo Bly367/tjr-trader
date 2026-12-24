@@ -1,16 +1,5 @@
 import type { Bar, SupplyDemandZone } from "@/types/strategy";
 
-/**
- * Identify supply and demand zones from price action.
- *
- * Demand zones: areas where price made a sharp bullish move away (institutional buying).
- * Supply zones: areas where price made a sharp bearish move away (institutional selling).
- *
- * We look for "base-rally" (demand) and "rally-drop" (supply) patterns:
- * 1. A consolidation area (small candles)
- * 2. Followed by a strong impulse move away
- * 3. The consolidation area becomes the zone
- */
 export function identifySupplyDemandZones(
   bars: Bar[],
   minImpulseMultiplier: number = 2.0,
@@ -20,127 +9,133 @@ export function identifySupplyDemandZones(
 
   if (bars.length < lookback) return zones;
 
-  const recentBars = bars.slice(-lookback);
-  const avgRange = calculateAverageRange(recentBars);
+  const start = bars.length - lookback;
+  const end = bars.length;
+  let rangeSum = 0;
+  for (let i = start; i < end; i++) {
+    rangeSum += bars[i].high - bars[i].low;
+  }
+  const avgRange = rangeSum / lookback;
+  if (avgRange <= 0) return zones;
 
-  for (let i = 2; i < recentBars.length - 1; i++) {
-    const current = recentBars[i];
-    const prev = recentBars[i - 1];
-    const next = recentBars[i + 1];
+  for (let i = start + 2; i < end - 1; i++) {
+    const current = bars[i];
+    const prev = bars[i - 1];
+    const next = bars[i + 1];
 
-    const currentRange = Math.abs(current.high - current.low);
-    const nextRange = Math.abs(next.high - next.low);
+    const currentRange = current.high - current.low;
+    const nextRange = next.high - next.low;
+    const absCurrent = currentRange < 0 ? -currentRange : currentRange;
+    const absNext = nextRange < 0 ? -nextRange : nextRange;
 
-    // Demand zone: small candle followed by strong bullish impulse
     if (
-      currentRange < avgRange * 0.8 &&
-      nextRange > avgRange * minImpulseMultiplier &&
+      absCurrent < avgRange * 0.8 &&
+      absNext > avgRange * minImpulseMultiplier &&
       next.close > next.open
     ) {
-      const zone: SupplyDemandZone = {
+      const low = prev.low < current.low ? prev.low : current.low;
+      const high = prev.high > current.high ? prev.high : current.high;
+      const touchCount = countZoneTouches(bars, i + 1, end, low, high);
+      zones.push({
         type: "demand",
-        low: Math.min(current.low, prev.low),
-        high: Math.max(current.high, prev.high),
-        strength: calculateZoneStrength(nextRange, avgRange),
+        low,
+        high,
+        strength: calculateZoneStrength(absNext, avgRange),
         timestamp: current.timestamp,
-        touchCount: countZoneTouches(
-          recentBars.slice(i + 1),
-          Math.min(current.low, prev.low),
-          Math.max(current.high, prev.high)
-        ),
-      };
-      zones.push(zone);
+        touchCount,
+      });
     }
 
-    // Supply zone: small candle followed by strong bearish impulse
     if (
-      currentRange < avgRange * 0.8 &&
-      nextRange > avgRange * minImpulseMultiplier &&
+      absCurrent < avgRange * 0.8 &&
+      absNext > avgRange * minImpulseMultiplier &&
       next.close < next.open
     ) {
-      const zone: SupplyDemandZone = {
+      const low = prev.low < current.low ? prev.low : current.low;
+      const high = prev.high > current.high ? prev.high : current.high;
+      const touchCount = countZoneTouches(bars, i + 1, end, low, high);
+      zones.push({
         type: "supply",
-        low: Math.min(current.low, prev.low),
-        high: Math.max(current.high, prev.high),
-        strength: calculateZoneStrength(nextRange, avgRange),
+        low,
+        high,
+        strength: calculateZoneStrength(absNext, avgRange),
         timestamp: current.timestamp,
-        touchCount: countZoneTouches(
-          recentBars.slice(i + 1),
-          Math.min(current.low, prev.low),
-          Math.max(current.high, prev.high)
-        ),
-      };
-      zones.push(zone);
+        touchCount,
+      });
     }
   }
 
-  // Filter: fewer touches = fresher zone = stronger
-  return zones
-    .filter((z) => z.touchCount <= 3)
-    .sort((a, b) => b.strength - a.strength);
+  let write = 0;
+  for (let i = 0; i < zones.length; i++) {
+    if (zones[i].touchCount <= 3) zones[write++] = zones[i];
+  }
+  zones.length = write;
+  zones.sort((a, b) => b.strength - a.strength);
+  return zones;
 }
 
-const NEAR_THRESHOLD = 0.005; // 0.5% of price
+const NEAR_THRESHOLD = 0.005;
 
-/**
- * Find the nearest demand zone: price in zone, or zone just below (within 0.5%).
- * Demand = support; we want zones we're testing or sitting in.
- */
 export function findNearestDemandZone(
   zones: SupplyDemandZone[],
   currentPrice: number
 ): SupplyDemandZone | null {
-  const demandZones = zones.filter((z) => z.type === "demand");
-  const inZone = demandZones.find((z) => currentPrice >= z.low && currentPrice <= z.high);
-  if (inZone) return inZone;
+  let inZone: SupplyDemandZone | null = null;
+  let bestNear: SupplyDemandZone | null = null;
+  let bestBelow: SupplyDemandZone | null = null;
 
-  const belowAndNear = demandZones.filter(
-    (z) => z.high < currentPrice && (currentPrice - z.high) / currentPrice < NEAR_THRESHOLD
-  );
-  if (belowAndNear.length > 0) {
-    return belowAndNear.sort((a, b) => b.high - a.high)[0];
+  for (let i = 0; i < zones.length; i++) {
+    const z = zones[i];
+    if (z.type !== "demand") continue;
+    if (currentPrice >= z.low && currentPrice <= z.high) {
+      inZone = z;
+      break;
+    }
+    if (z.high < currentPrice) {
+      const dist = (currentPrice - z.high) / currentPrice;
+      if (dist < NEAR_THRESHOLD) {
+        if (!bestNear || z.high > bestNear.high) bestNear = z;
+      }
+      if (!bestBelow || z.high > bestBelow.high) bestBelow = z;
+    }
   }
 
-  const below = demandZones.filter((z) => z.high < currentPrice).sort((a, b) => b.high - a.high);
-  return below[0] || null;
+  if (inZone) return inZone;
+  if (bestNear) return bestNear;
+  return bestBelow;
 }
 
-/**
- * Find the nearest supply zone: price in zone, or zone just above (within 0.5%).
- * Supply = resistance; we want zones we're testing or sitting in.
- */
 export function findNearestSupplyZone(
   zones: SupplyDemandZone[],
   currentPrice: number
 ): SupplyDemandZone | null {
-  const supplyZones = zones.filter((z) => z.type === "supply");
-  const inZone = supplyZones.find((z) => currentPrice >= z.low && currentPrice <= z.high);
-  if (inZone) return inZone;
+  let inZone: SupplyDemandZone | null = null;
+  let bestNear: SupplyDemandZone | null = null;
+  let bestAbove: SupplyDemandZone | null = null;
 
-  const aboveAndNear = supplyZones.filter(
-    (z) => z.low > currentPrice && (z.low - currentPrice) / currentPrice < NEAR_THRESHOLD
-  );
-  if (aboveAndNear.length > 0) {
-    return aboveAndNear.sort((a, b) => a.low - b.low)[0];
+  for (let i = 0; i < zones.length; i++) {
+    const z = zones[i];
+    if (z.type !== "supply") continue;
+    if (currentPrice >= z.low && currentPrice <= z.high) {
+      inZone = z;
+      break;
+    }
+    if (z.low > currentPrice) {
+      const dist = (z.low - currentPrice) / currentPrice;
+      if (dist < NEAR_THRESHOLD) {
+        if (!bestNear || z.low < bestNear.low) bestNear = z;
+      }
+      if (!bestAbove || z.low < bestAbove.low) bestAbove = z;
+    }
   }
 
-  const above = supplyZones.filter((z) => z.low > currentPrice).sort((a, b) => a.low - b.low);
-  return above[0] || null;
+  if (inZone) return inZone;
+  if (bestNear) return bestNear;
+  return bestAbove;
 }
 
-/**
- * Check if price is currently within a zone
- */
-export function isPriceInZone(
-  price: number,
-  zone: SupplyDemandZone
-): boolean {
+export function isPriceInZone(price: number, zone: SupplyDemandZone): boolean {
   return price >= zone.low && price <= zone.high;
-}
-
-function calculateAverageRange(bars: Bar[]): number {
-  const ranges = bars.map((b) => Math.abs(b.high - b.low));
-  return ranges.reduce((sum, r) => sum + r, 0) / ranges.length;
 }
 
 function calculateZoneStrength(impulseRange: number, avgRange: number): number {
@@ -149,15 +144,16 @@ function calculateZoneStrength(impulseRange: number, avgRange: number): number {
 }
 
 function countZoneTouches(
-  barsAfterZone: Bar[],
+  bars: Bar[],
+  from: number,
+  to: number,
   zoneLow: number,
   zoneHigh: number
 ): number {
   let touches = 0;
-  for (const bar of barsAfterZone) {
-    if (bar.low <= zoneHigh && bar.high >= zoneLow) {
-      touches++;
-    }
+  for (let i = from; i < to; i++) {
+    const bar = bars[i];
+    if (bar.low <= zoneHigh && bar.high >= zoneLow) touches++;
   }
   return touches;
 }

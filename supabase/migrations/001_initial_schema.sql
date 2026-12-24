@@ -1,4 +1,3 @@
--- User settings table
 CREATE TABLE IF NOT EXISTS user_settings (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE UNIQUE NOT NULL,
@@ -12,7 +11,6 @@ CREATE TABLE IF NOT EXISTS user_settings (
   updated_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
 
--- Trades table
 CREATE TABLE IF NOT EXISTS trades (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
@@ -32,7 +30,6 @@ CREATE TABLE IF NOT EXISTS trades (
   created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
 
--- Trade reasoning table
 CREATE TABLE IF NOT EXISTS trade_reasoning (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   trade_id UUID REFERENCES trades(id) ON DELETE CASCADE NOT NULL,
@@ -44,7 +41,6 @@ CREATE TABLE IF NOT EXISTS trade_reasoning (
   created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
 
--- Trade signals table
 CREATE TABLE IF NOT EXISTS trade_signals (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
@@ -61,20 +57,17 @@ CREATE TABLE IF NOT EXISTS trade_signals (
   created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
 
--- Indexes
 CREATE INDEX idx_trades_user_id ON trades(user_id);
 CREATE INDEX idx_trades_status ON trades(status);
 CREATE INDEX idx_trade_reasoning_trade_id ON trade_reasoning(trade_id);
 CREATE INDEX idx_trade_signals_user_id ON trade_signals(user_id);
 CREATE INDEX idx_trade_signals_symbol ON trade_signals(symbol);
 
--- Row Level Security
 ALTER TABLE user_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trades ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trade_reasoning ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trade_signals ENABLE ROW LEVEL SECURITY;
 
--- RLS Policies
 CREATE POLICY "Users can view own settings" ON user_settings
   FOR SELECT USING (auth.uid() = user_id);
 CREATE POLICY "Users can insert own settings" ON user_settings
@@ -105,7 +98,6 @@ CREATE POLICY "Users can insert own signals" ON trade_signals
 CREATE POLICY "Users can update own signals" ON trade_signals
   FOR UPDATE USING (auth.uid() = user_id);
 
--- Auto-create user_settings row on signup
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -118,3 +110,4 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 CREATE OR REPLACE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+

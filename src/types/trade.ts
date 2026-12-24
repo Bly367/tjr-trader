@@ -73,7 +73,7 @@ export interface TradeAnalysis {
   confidence_score: number;
   reasoning: ReasoningStep[];
   entry_type?: EntryType;
-  limit_price?: number; // For limit orders: price at zone boundary
+  limit_price?: number;
 }
 
 export interface ReasoningStep {
