@@ -85,30 +85,3 @@ export function calculatePositionSize(
     warnings,
   };
 }
-
-export function validateRiskManagement(
-  riskAmount: number,
-  accountBalance: number,
-  maxRiskPercent: number = 2.0
-): { valid: boolean; message: string } {
-  const riskPercent = (riskAmount / accountBalance) * 100;
-
-  if (riskPercent > maxRiskPercent) {
-    return {
-      valid: false,
-      message: `Risk of $${riskAmount.toFixed(2)} is ${riskPercent.toFixed(2)}% of your account ($${accountBalance.toFixed(2)}). TJR recommends never risking more than ${maxRiskPercent}% per trade.`,
-    };
-  }
-
-  if (riskAmount <= 0) {
-    return {
-      valid: false,
-      message: "Risk amount must be greater than zero.",
-    };
-  }
-
-  return {
-    valid: true,
-    message: `Risk of $${riskAmount.toFixed(2)} is ${riskPercent.toFixed(2)}% of your account. Within TJR guidelines.`,
-  };
-}

@@ -166,35 +166,4 @@ export async function replaceOrder(
   );
 }
 
-export async function cancelOrder(
-  orderId: string,
-  apiKey?: string,
-  secretKey?: string
-): Promise<void> {
-  const url = `${getBaseUrl(true)}/v2/orders/${orderId}`;
-  const response = await fetch(url, {
-    method: "DELETE",
-    headers: getHeaders(apiKey, secretKey),
-  });
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Failed to cancel order: ${errorText}`);
-  }
-}
-
-export async function cancelAllOrders(
-  apiKey?: string,
-  secretKey?: string
-): Promise<void> {
-  const url = `${getBaseUrl(true)}/v2/orders`;
-  const response = await fetch(url, {
-    method: "DELETE",
-    headers: getHeaders(apiKey, secretKey),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Failed to cancel all orders: ${errorText}`);
-  }
-}
