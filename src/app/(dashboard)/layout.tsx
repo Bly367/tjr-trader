@@ -7,11 +7,19 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  // Local/E2E only — blocked on Vercel. Never set E2E_BYPASS_AUTH in hosted prod.
+  const bypassAuth =
+    process.env.E2E_BYPASS_AUTH === "1" && process.env.VERCEL !== "1";
 
-  if (!user) {
-    redirect("/login");
+  if (!bypassAuth) {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      redirect("/login");
+    }
   }
 
   return (

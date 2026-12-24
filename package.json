@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "bench": "tsx scripts/perf-benchmark.ts"
+    "bench": "tsx scripts/perf-benchmark.ts",
+    "timing": "bash scripts/timing/run-all.sh",
+    "verify": "npx tsx scripts/timing/verify-playwright.mts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.8.0",
@@ -33,6 +35,8 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.1.6",
+    "fast-check": "^5.0.0",
+    "playwright": "^1.58.2",
     "shadcn": "^3.8.5",
     "tailwindcss": "^4",
     "tsx": "^4.23.16",

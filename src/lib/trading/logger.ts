@@ -89,14 +89,21 @@ function formatLog(tag: LogTag, message: string, payload?: LogPayload): string {
   return `${base} | ${JSON.stringify(payload)}`;
 }
 
+const silent = () =>
+  process.env.AUTO_LOG_SILENT === "1" || process.env.AUTO_LOG_SILENT === "true";
+
 export const autoLog = {
   info(tag: LogTag, message: string, payload?: LogPayload): void {
+    if (silent()) return;
     console.log(formatLog(tag, message, payload));
   },
   warn(tag: LogTag, message: string, payload?: LogPayload): void {
+    if (silent()) return;
     console.warn(formatLog(tag, message, payload));
   },
   error(tag: LogTag, message: string, payload?: LogPayload): void {
+    // Errors still emit unless explicitly silenced (benches/tests).
+    if (silent()) return;
     console.error(formatLog(tag, message, payload));
   },
 };

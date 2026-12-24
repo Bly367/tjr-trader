@@ -1,0 +1,71 @@
+{
+  "timestamp": "2026-12-17T07:33:06.208Z",
+  "results": [
+    {
+      "name": "analyzeSymbol(800 bars)",
+      "iters": 30,
+      "totalMs": 20.744,
+      "perCallMs": 0.691466
+    },
+    {
+      "name": "analyzeSymbol(100 bars)",
+      "iters": 100,
+      "totalMs": 6.065,
+      "perCallMs": 0.060649
+    },
+    {
+      "name": "getMarketRegime(800)",
+      "iters": 50,
+      "totalMs": 14.57,
+      "perCallMs": 0.291409
+    },
+    {
+      "name": "calculateADX(800)",
+      "iters": 100,
+      "totalMs": 6.898,
+      "perCallMs": 0.068983
+    },
+    {
+      "name": "identifySupplyDemandZones(800)",
+      "iters": 200,
+      "totalMs": 1.416,
+      "perCallMs": 0.007081
+    },
+    {
+      "name": "identifyOrderBlocks(800)",
+      "iters": 200,
+      "totalMs": 2.103,
+      "perCallMs": 0.010517
+    },
+    {
+      "name": "identifyFairValueGaps(800)",
+      "iters": 200,
+      "totalMs": 0.036,
+      "perCallMs": 0.000181
+    },
+    {
+      "name": "detectBreakOfStructure(800)",
+      "iters": 100,
+      "totalMs": 0.049,
+      "perCallMs": 0.00049
+    },
+    {
+      "name": "calculatePositionSize",
+      "iters": 50000,
+      "totalMs": 2.474,
+      "perCallMs": 0.000049
+    },
+    {
+      "name": "checkRiskGovernance",
+      "iters": 5000,
+      "totalMs": 867.973,
+      "perCallMs": 0.173595
+    },
+    {
+      "name": "backtest-like analyze loop (2000 bars, win=800)",
+      "iters": 1,
+      "totalMs": 535.911,
+      "perCallMs": 535.910719
+    }
+  ]
+}
