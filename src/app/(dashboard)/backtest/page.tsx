@@ -21,6 +21,11 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import {
+  EQUITY_ACTIVE_DOT,
+  EQUITY_DOT,
+  fmtNum,
+} from "@/lib/backtesting/format";
+import {
   LineChart,
   Line,
   XAxis,
@@ -46,35 +51,31 @@ export default function BacktestPage() {
   const [rrRatio, setRrRatio] = useState("3");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<BacktestResult | null>(null);
-  function fmtNum(value: unknown, digits = 2): string {
-    const n = typeof value === "number" ? value : Number(value);
-    return Number.isFinite(n) ? n.toFixed(digits) : "0.00";
-  }
 
   function renderDot(props: unknown) {
-    const p = props as { cx?: number; cy?: number; payload?: { barIndex?: number; equity?: number } };
+    const p = props as { cx?: number; cy?: number };
     return (
       <circle
         cx={p?.cx}
         cy={p?.cy}
-        r={4.5}
-        stroke="#0f172a"
+        r={EQUITY_DOT.r}
+        stroke={EQUITY_DOT.stroke}
         strokeWidth={2}
-        fill="#22c55e"
+        fill={EQUITY_DOT.fill}
       />
     );
   }
 
   function renderActiveDot(props: unknown) {
-    const p = props as { cx?: number; cy?: number; payload?: { barIndex?: number; equity?: number } };
+    const p = props as { cx?: number; cy?: number };
     return (
       <circle
         cx={p?.cx}
         cy={p?.cy}
-        r={8}
-        stroke="#0f172a"
+        r={EQUITY_ACTIVE_DOT.r}
+        stroke={EQUITY_ACTIVE_DOT.stroke}
         strokeWidth={2.5}
-        fill="#f59e0b"
+        fill={EQUITY_ACTIVE_DOT.fill}
       />
     );
   }

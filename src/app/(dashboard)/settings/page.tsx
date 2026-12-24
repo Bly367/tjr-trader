@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import { userSettingsUpsertOptions } from "@/lib/trading/settings-upsert";
 
 const DEFAULT_WATCHLIST = ["AAPL", "MSFT", "TSLA", "NVDA", "SPY"];
 
@@ -114,7 +115,7 @@ export default function SettingsPage() {
           auto_dry_run: autoDryRun,
           auto_risk_amount: parseFloat(autoRiskAmount) || 10,
           updated_at: new Date().toISOString(),
-        }, { onConflict: "user_id" });
+        }, userSettingsUpsertOptions());
 
       if (error) {
         toast.error("Failed to save settings: " + error.message);

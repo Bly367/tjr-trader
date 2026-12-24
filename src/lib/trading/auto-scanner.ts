@@ -5,6 +5,7 @@ import { syncTradeStatuses } from "./trade-sync";
 import { manageOpenTrades } from "./trade-manager";
 import { normalizeHhmm, getSessionContext } from "./market-session";
 import { autoLog } from "./logger";
+import { decisionForFailedAnalysis } from "./scan-decisions";
 import type { TradeAnalysis } from "@/types/trade";
 
 export interface AutoScannerConfig {
@@ -515,10 +516,13 @@ export async function runAutoScan(
                   0
                 )
               : 0;
-            const action: ScanDecisionAction = result.reasoning?.length
-              ? "blocked_confluence"
-              : "blocked_risk";
-            const reason = result.error ?? "No tradeable setup";
+            const failed = decisionForFailedAnalysis(
+              symbol,
+              result.error,
+              !!result.reasoning?.length
+            );
+            const action = failed.action as ScanDecisionAction;
+            const reason = failed.reason;
 
             autoLog.info("SETUP_ANALYSIS", `No setup for ${symbol}: ${reason}`, {
               userId: user.user_id,

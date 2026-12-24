@@ -1,5 +1,6 @@
 import { getBars } from "@/lib/alpaca/market-data";
 import { analyzeSymbol } from "@/lib/strategy/aggregator";
+import { tradePnl } from "@/lib/backtesting/equity-math";
 import type { Bar } from "@/types/strategy";
 import { aggregateEquityStats } from "./equity-stats";
 
@@ -214,17 +215,13 @@ export function runBacktestOnBars(
         positionTP
       );
 
-      const denom =
-        positionSide === "buy"
-          ? positionEntry - positionSL
-          : positionSL - positionEntry;
-      const pnlRaw =
-        Math.abs(denom) > 0.000001
-          ? (positionSide === "buy"
-              ? (exit.exitPrice - positionEntry) * (riskAmount / denom)
-              : (positionEntry - exit.exitPrice) * (riskAmount / denom))
-          : 0;
-      const pnl = Number.isFinite(pnlRaw) ? pnlRaw : 0;
+      const pnl = tradePnl({
+        side: positionSide!,
+        entry: positionEntry,
+        exit: exit.exitPrice,
+        stop: positionSL,
+        riskAmount,
+      });
 
       const riskPerShare = Math.abs(positionEntry - positionSL);
       const rMult =
