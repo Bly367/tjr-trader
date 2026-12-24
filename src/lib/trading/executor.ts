@@ -1,26 +1,3 @@
-/**
- * Trade Executor
- *
- * Orchestrates the full per-symbol trade flow:
- *   1. Load account data (balance, buying power)
- *   2. Fetch multi-timeframe market data from Alpaca
- *   3. Validate candle completeness — strip the current in-progress bar so
- *      analysis never runs on a partial candle
- *   4. Run TJR strategy analysis (aggregator)
- *   5. Generate pre-trade reasoning chain
- *   6. Calculate position size
- *   7. Place bracket order (entry + SL + TP)
- *
- * Candle completeness note:
- *   Alpaca /v2/stocks/{symbol}/bars returns bars including the current
- *   in-progress bar by default. Analysing an incomplete bar produces
- *   misleading signals (e.g. a bullish engulfing that hasn't finished
- *   forming yet). getCompletedBars() strips the last bar if it hasn't
- *   closed yet, giving analysis a 30-second buffer after bar close for
- *   data propagation. This means the minimum useful scan interval is
- *   5 minutes + 30 seconds for a 5Min strategy.
- */
-
 import { placeBracketOrder, getAccount, getOrderByClientOrderId } from "@/lib/alpaca/client";
 import { getBars, getLatestQuote } from "@/lib/alpaca/market-data";
 import { analyzeSymbol } from "@/lib/strategy/aggregator";
@@ -32,10 +9,6 @@ import type { TradeAnalysis, ReasoningStep } from "@/types/trade";
 import type { BracketOrderRequest } from "@/types/alpaca";
 import { subDays, formatISO } from "date-fns";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 export interface ExecutionResult {
   success: boolean;
   trade?: TradeAnalysis;
@@ -43,10 +16,6 @@ export interface ExecutionResult {
   reasoning: ReasoningStep[];
   error?: string;
 }
-
-// ---------------------------------------------------------------------------
-// analyzeAndPrepare
-// ---------------------------------------------------------------------------
 
 export async function analyzeAndPrepare(
   symbol: string,
@@ -57,7 +26,7 @@ export async function analyzeAndPrepare(
   preloadedAccount?: { balance: number; buyingPower: number }
 ): Promise<ExecutionResult> {
   try {
-    // ── 1. Account info ───────────────────────────────────────────────────
+
     let accountBalance: number;
     let buyingPower: number;
     if (preloadedAccount) {
@@ -69,7 +38,6 @@ export async function analyzeAndPrepare(
       buyingPower = parseFloat(account.buying_power);
     }
 
-    // ── 2. Fetch raw bars ─────────────────────────────────────────────────
     const now = new Date();
     const startDate = formatISO(subDays(now, 10));
     const hourlyStart = formatISO(subDays(now, 30));
@@ -80,10 +48,6 @@ export async function analyzeAndPrepare(
       getBars(symbol, "1Hour", hourlyStart, undefined, 200, apiKey, secretKey),
       getLatestQuote(symbol, apiKey, secretKey),
     ]);
-
-    // ── 3. Candle completeness guard ──────────────────────────────────────
-    // Strip the last bar if it is still open (the current in-progress candle).
-    // We log this so it's obvious in production why bar counts differ.
 
     const { bars: intradayBars, lastBarComplete: intraday5mComplete, lastBarTimestamp: intraday5mLastTs } =
       getCompletedBars(rawIntraday, TIMEFRAME_MINUTES["5Min"]);
@@ -102,7 +66,6 @@ export async function analyzeAndPrepare(
       utcTime: now.toISOString(),
     });
 
-    // Need at least 20 complete bars for meaningful analysis
     if (intradayBars.length < 20) {
       const msg = intraday5mComplete
         ? `Insufficient completed bars for ${symbol}: ${intradayBars.length} (need ≥20)`
@@ -120,7 +83,6 @@ export async function analyzeAndPrepare(
 
     const currentPrice = (quote.ask_price + quote.bid_price) / 2;
 
-    // ── 4. Strategy analysis ──────────────────────────────────────────────
     const analysis = analyzeSymbol(
       intradayBars,
       hourlyBars,
@@ -144,8 +106,6 @@ export async function analyzeAndPrepare(
 
     const signal = { ...analysis.signal, symbol };
 
-    // ── 5. Entry / stop / take-profit ──────────────────────────────────────
-    // Use zone boundary as limit price when available (tighter fill, cleaner R:R)
     const useLimitOrder = signal.zone_high != null && signal.zone_low != null;
     const entryPrice = useLimitOrder
       ? signal.side === "buy"
@@ -159,7 +119,6 @@ export async function analyzeAndPrepare(
         ? entryPrice + riskPerShare * rrRatio
         : entryPrice - riskPerShare * rrRatio;
 
-    // ── 6. Position sizing ────────────────────────────────────────────────
     const posSize = calculatePositionSize({
       accountBalance,
       buyingPower,
@@ -177,7 +136,6 @@ export async function analyzeAndPrepare(
       };
     }
 
-    // ── 7. Pre-trade reasoning ────────────────────────────────────────────
     const reasoning = generatePreTradeReasoning(
       symbol,
       { ...signal, entry_price: entryPrice, take_profit: takeProfit },
@@ -210,10 +168,6 @@ export async function analyzeAndPrepare(
     return { success: false, reasoning: [], error: msg };
   }
 }
-
-// ---------------------------------------------------------------------------
-// executeTrade
-// ---------------------------------------------------------------------------
 
 function generateClientOrderId(trade: TradeAnalysis): string {
   const key = `${trade.symbol}-${trade.side}-${trade.quantity.toFixed(4)}-${trade.entry_price.toFixed(2)}-${trade.stop_loss.toFixed(2)}`;
@@ -279,7 +233,6 @@ export async function executeTrade(
   } catch (error) {
     const msg = error instanceof Error ? error.message : "Unknown error";
 
-    // Idempotency: if the same client_order_id already exists, treat as success
     if (
       msg.toLowerCase().includes("client order id") &&
       msg.toLowerCase().includes("already exist")

@@ -80,7 +80,6 @@ export default function BacktestPage() {
     );
   }
 
-
   async function handleRun() {
     setLoading(true);
     setResult(null);

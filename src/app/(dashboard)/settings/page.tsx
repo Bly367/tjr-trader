@@ -32,7 +32,6 @@ export default function SettingsPage() {
   const [testingConnection, setTestingConnection] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<"none" | "success" | "error">("none");
 
-  // Form state
   const [alpacaApiKey, setAlpacaApiKey] = useState("");
   const [alpacaSecretKey, setAlpacaSecretKey] = useState("");
   const [isPaperTrading, setIsPaperTrading] = useState(true);
@@ -41,7 +40,6 @@ export default function SettingsPage() {
   const [watchlistInput, setWatchlistInput] = useState("");
   const [watchlist, setWatchlist] = useState<string[]>(DEFAULT_WATCHLIST);
 
-  // Auto-trading state
   const [autoModeEnabled, setAutoModeEnabled] = useState(false);
   const [autoMaxTradesPerDay, setAutoMaxTradesPerDay] = useState("3");
   const [autoDailyLossStopPercent, setAutoDailyLossStopPercent] = useState("2.5");
@@ -176,7 +174,7 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
+
       <div>
         <h1 className="text-3xl font-bold">Settings</h1>
         <p className="text-muted-foreground">
@@ -184,7 +182,6 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      {/* Alpaca API Configuration */}
       <Card>
         <CardHeader>
           <CardTitle>Alpaca API Connection</CardTitle>
@@ -248,7 +245,6 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      {/* Trading Mode */}
       <Card>
         <CardHeader>
           <CardTitle>Trading Mode</CardTitle>
@@ -288,7 +284,6 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      {/* Default Risk Settings */}
       <Card>
         <CardHeader>
           <CardTitle>Default Risk Settings</CardTitle>
@@ -331,7 +326,6 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      {/* Auto Trading */}
       <Card>
         <CardHeader>
           <CardTitle>Auto Trading</CardTitle>
@@ -439,7 +433,6 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      {/* Watchlist */}
       <Card>
         <CardHeader>
           <CardTitle>Watchlist</CardTitle>
@@ -477,7 +470,6 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      {/* Save Button */}
       <div className="flex justify-end">
         <Button onClick={handleSave} disabled={saving} size="lg">
           {saving ? "Saving..." : "Save Settings"}

@@ -1,26 +1,17 @@
-/**
- * Candle Confirmation Patterns
- *
- * Detects price action confirmation at key levels before entering:
- * - Rejection wicks (hammer/shooting star): wick >= 2x body at zone boundary
- * - Engulfing candles: bullish engulfing at demand, bearish engulfing at supply
- * - Pin bars: small body, long wick into zone, close outside zone
- */
-
 import type { Bar } from "@/types/strategy";
 
 export type CandlePattern =
-  | "rejection_wick_bullish"   // Hammer at demand
-  | "rejection_wick_bearish"   // Shooting star at supply
-  | "engulfing_bullish"        // Bullish engulfing at demand
-  | "engulfing_bearish"        // Bearish engulfing at supply
-  | "pin_bar_bullish"          // Pin bar at demand
-  | "pin_bar_bearish";         // Pin bar at supply
+  | "rejection_wick_bullish"
+  | "rejection_wick_bearish"
+  | "engulfing_bullish"
+  | "engulfing_bearish"
+  | "pin_bar_bullish"
+  | "pin_bar_bearish";
 
 export interface CandleConfirmationResult {
   confirmed: boolean;
   pattern: CandlePattern | null;
-  score: number; // 0 or 10
+  score: number;
   description: string;
 }
 
@@ -48,15 +39,10 @@ function isBearish(bar: Bar): boolean {
   return bar.close < bar.open;
 }
 
-/**
- * Rejection wick: wick >= 2x body.
- * Hammer (bullish): long lower wick, small body at top
- * Shooting star (bearish): long upper wick, small body at bottom
- */
 function hasRejectionWick(bar: Bar, direction: "bullish" | "bearish"): boolean {
   const body = getBodySize(bar);
   const range = getRange(bar);
-  if (range < 0.0001) return false; // Doji, skip
+  if (range < 0.0001) return false;
 
   const lowerWick = getLowerWick(bar);
   const upperWick = getUpperWick(bar);
@@ -68,11 +54,6 @@ function hasRejectionWick(bar: Bar, direction: "bullish" | "bearish"): boolean {
   }
 }
 
-/**
- * Engulfing: current candle body engulfs previous candle body.
- * Bullish engulfing: current green bar opens below prev red bar's close and closes above prev open
- * Bearish engulfing: current red bar opens above prev green bar's close and closes below prev open
- */
 function hasEngulfing(prev: Bar, curr: Bar, direction: "bullish" | "bearish"): boolean {
   const prevBodyLow = Math.min(prev.open, prev.close);
   const prevBodyHigh = Math.max(prev.open, prev.close);
@@ -90,11 +71,6 @@ function hasEngulfing(prev: Bar, curr: Bar, direction: "bullish" | "bearish"): b
   }
 }
 
-/**
- * Pin bar: body is small (<= 20% of range), one wick is long (>= 60% of range).
- * For bullish: long lower wick
- * For bearish: long upper wick
- */
 function hasPinBar(bar: Bar, direction: "bullish" | "bearish"): boolean {
   const body = getBodySize(bar);
   const range = getRange(bar);
@@ -110,10 +86,6 @@ function hasPinBar(bar: Bar, direction: "bullish" | "bearish"): boolean {
   }
 }
 
-/**
- * Check if price (bar close) is at or near the zone.
- * Zone defined by zoneLow and zoneHigh. Candle close should be within zone or within tolerance.
- */
 function isAtZoneBoundary(
   bar: Bar,
   zoneHigh: number,
@@ -127,10 +99,6 @@ function isAtZoneBoundary(
   return close >= zoneLow - tolerance && close <= zoneHigh + tolerance;
 }
 
-/**
- * Main entry: Detect candle confirmation at a key level.
- * Uses the last 3 bars to check for patterns.
- */
 export function detectCandleConfirmation(
   bars: Bar[],
   zoneHigh: number,

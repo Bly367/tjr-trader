@@ -1,16 +1,5 @@
 import type { Bar, FairValueGap } from "@/types/strategy";
 
-/**
- * Identify Fair Value Gaps (FVGs) from price action.
- *
- * A Fair Value Gap is a 3-candle pattern where the middle candle's body
- * creates an imbalance -- a gap between candle 1 and candle 3.
- *
- * Bullish FVG: Candle 1 high < Candle 3 low (gap up)
- * Bearish FVG: Candle 1 low > Candle 3 high (gap down)
- *
- * FVGs act as magnets -- price tends to return to fill them.
- */
 export function identifyFairValueGaps(
   bars: Bar[],
   lookback: number = 50
@@ -19,41 +8,35 @@ export function identifyFairValueGaps(
 
   if (bars.length < 3) return fvgs;
 
-  const recentBars = bars.slice(-lookback);
+  const start = bars.length > lookback ? bars.length - lookback : 0;
+  const end = bars.length;
 
-  for (let i = 0; i < recentBars.length - 2; i++) {
-    const candle1 = recentBars[i];
-    const candle2 = recentBars[i + 1];
-    const candle3 = recentBars[i + 2];
+  for (let i = start; i < end - 2; i++) {
+    const candle1 = bars[i];
+    const candle2 = bars[i + 1];
+    const candle3 = bars[i + 2];
 
-    // Bullish FVG: gap between candle 1 high and candle 3 low
     if (candle1.high < candle3.low) {
       const fvg: FairValueGap = {
         type: "bullish",
         low: candle1.high,
         high: candle3.low,
         midpoint: (candle1.high + candle3.low) / 2,
-        filled: false,
+        filled: checkIfFilled(bars, i + 3, end, "bullish", candle1.high),
         timestamp: candle2.timestamp,
       };
-
-      // Check if subsequent bars have filled the gap
-      fvg.filled = checkIfFilled(recentBars.slice(i + 3), fvg);
       fvgs.push(fvg);
     }
 
-    // Bearish FVG: gap between candle 1 low and candle 3 high
     if (candle1.low > candle3.high) {
       const fvg: FairValueGap = {
         type: "bearish",
         high: candle1.low,
         low: candle3.high,
         midpoint: (candle1.low + candle3.high) / 2,
-        filled: false,
+        filled: checkIfFilled(bars, i + 3, end, "bearish", candle1.low),
         timestamp: candle2.timestamp,
       };
-
-      fvg.filled = checkIfFilled(recentBars.slice(i + 3), fvg);
       fvgs.push(fvg);
     }
   }
@@ -61,50 +44,46 @@ export function identifyFairValueGaps(
   return fvgs;
 }
 
-function getUnfilledFVGs(fvgs: FairValueGap[]): FairValueGap[] {
-  return fvgs.filter((fvg) => !fvg.filled);
-}
-
-/**
- * Find the nearest unfilled bullish FVG below the current price
- */
 export function findNearestBullishFVG(
   fvgs: FairValueGap[],
   currentPrice: number
 ): FairValueGap | null {
-  const unfilled = getUnfilledFVGs(fvgs)
-    .filter((fvg) => fvg.type === "bullish" && fvg.high < currentPrice)
-    .sort((a, b) => b.high - a.high);
-
-  return unfilled[0] || null;
+  let best: FairValueGap | null = null;
+  for (let i = 0; i < fvgs.length; i++) {
+    const fvg = fvgs[i];
+    if (fvg.filled || fvg.type !== "bullish" || fvg.high >= currentPrice) continue;
+    if (!best || fvg.high > best.high) best = fvg;
+  }
+  return best;
 }
 
-/**
- * Find the nearest unfilled bearish FVG above the current price
- */
 export function findNearestBearishFVG(
   fvgs: FairValueGap[],
   currentPrice: number
 ): FairValueGap | null {
-  const unfilled = getUnfilledFVGs(fvgs)
-    .filter((fvg) => fvg.type === "bearish" && fvg.low > currentPrice)
-    .sort((a, b) => a.low - b.low);
-
-  return unfilled[0] || null;
+  let best: FairValueGap | null = null;
+  for (let i = 0; i < fvgs.length; i++) {
+    const fvg = fvgs[i];
+    if (fvg.filled || fvg.type !== "bearish" || fvg.low <= currentPrice) continue;
+    if (!best || fvg.low < best.low) best = fvg;
+  }
+  return best;
 }
 
-/**
- * Check if price is within a Fair Value Gap
- */
-
-function checkIfFilled(subsequentBars: Bar[], fvg: FairValueGap): boolean {
-  for (const bar of subsequentBars) {
-    if (fvg.type === "bullish") {
-      // Bullish FVG filled when price drops through the gap
-      if (bar.low <= fvg.low) return true;
-    } else {
-      // Bearish FVG filled when price rallies through the gap
-      if (bar.high >= fvg.high) return true;
+function checkIfFilled(
+  bars: Bar[],
+  from: number,
+  to: number,
+  type: "bullish" | "bearish",
+  level: number
+): boolean {
+  if (type === "bullish") {
+    for (let i = from; i < to; i++) {
+      if (bars[i].low <= level) return true;
+    }
+  } else {
+    for (let i = from; i < to; i++) {
+      if (bars[i].high >= level) return true;
     }
   }
   return false;

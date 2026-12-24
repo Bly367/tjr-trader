@@ -1,27 +1,3 @@
-/**
- * POST /api/auto-trade/trigger
- *
- * Dedicated scheduled-trigger endpoint for cron-job.org.
- *
- * Architecture:
- *   - cron-job.org fires POST requests every 5 minutes.
- *   - This endpoint authenticates, validates env, computes missed 5-minute
- *     candle boundaries since the last checkpoint, and runs one scan per
- *     actionable boundary.
- *   - All trading logic (Alpaca, risk governance, strategy, order placement)
- *     lives in runAutoScan() — this route only adds scheduling concerns.
- *
- * Authentication:
- *   Primary:   x-cron-secret: <CRON_SECRET>   (preferred for cron-job.org)
- *   Fallback:  Authorization: Bearer <CRON_SECRET>
- *
- * Only POST is accepted. GET is not supported to prevent accidental browser
- * triggers and to match cron-job.org's recommended HTTP method.
- *
- * Returns structured JSON suitable for cron-job.org success/failure detection
- * and for Vercel log grepping.
- */
-
 import { NextRequest, NextResponse } from "next/server";
 import { runAutoScan } from "@/lib/trading/auto-scanner";
 import { autoLog } from "@/lib/trading/logger";
@@ -32,7 +8,6 @@ import {
 import {
   getCurrentCompletedBoundary,
   getMissedBoundaries,
-  isBoundaryStale,
   readCheckpoint,
   writeCheckpoint,
   isLedgerDuplicate,
@@ -41,16 +16,11 @@ import {
 } from "@/lib/trading/scheduler-boundaries";
 import { isMarketHours, getSessionContext } from "@/lib/trading/market-session";
 
-// ---------------------------------------------------------------------------
-// Auth helpers
-// ---------------------------------------------------------------------------
-
 function extractToken(request: NextRequest): string | null {
-  // Primary: x-cron-secret header (cron-job.org custom header support)
+
   const headerDirect = request.headers.get("x-cron-secret");
   if (headerDirect) return headerDirect.trim();
 
-  // Fallback: standard Authorization Bearer
   const authHeader = request.headers.get("authorization");
   if (authHeader) {
     const match = authHeader.match(/^Bearer\s+(.+)$/i);
@@ -62,7 +32,7 @@ function extractToken(request: NextRequest): string | null {
 
 function isAuthorized(token: string | null, cronSecret: string): boolean {
   if (!token || !cronSecret) return false;
-  // Constant-time comparison to prevent timing attacks
+
   if (token.length !== cronSecret.length) return false;
   let mismatch = 0;
   for (let i = 0; i < token.length; i++) {
@@ -70,10 +40,6 @@ function isAuthorized(token: string | null, cronSecret: string): boolean {
   }
   return mismatch === 0;
 }
-
-// ---------------------------------------------------------------------------
-// POST handler
-// ---------------------------------------------------------------------------
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const triggerReceivedAt = new Date();
@@ -86,7 +52,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     userAgent: request.headers.get("user-agent") ?? undefined,
   });
 
-  // ── 1. Auth ───────────────────────────────────────────────────────────────
   const envResult = validateSchedulerEnv();
   const token = extractToken(request);
 
@@ -109,7 +74,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     authMethod: request.headers.get("x-cron-secret") ? "x-cron-secret" : "Authorization-Bearer",
   });
 
-  // ── 2. Env validation ─────────────────────────────────────────────────────
   if (!envResult.ok) {
     autoLog.error("ENV_VALIDATED", "Hard environment requirements not met — aborting", {
       triggerSource,
@@ -138,7 +102,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const { maxStaleCandleMinutes } = envResult.config;
 
-  // ── 3. Compute boundary and catch-up windows ──────────────────────────────
   const currentBoundary = getCurrentCompletedBoundary(triggerReceivedAt);
 
   autoLog.info("BOUNDARY_CHECK", "Current completed 5-min boundary", {
@@ -179,7 +142,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     })),
   });
 
-  // ── 4. Process each missed boundary in order ──────────────────────────────
   let windowsProcessed = 0;
   let windowsSkippedStale = 0;
   let windowsSkippedDuplicate = 0;
@@ -206,7 +168,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       isStale,
     });
 
-    // ── 4a. Stale check ────────────────────────────────────────────────────
     if (isStale) {
       autoLog.warn("STALE_SIGNAL_SKIP", "Skipping stale boundary", {
         triggerSource,
@@ -231,8 +192,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       });
 
       windowsSkippedStale++;
-      // Still advance the checkpoint past stale windows so we don't
-      // re-visit them on the next cron hit.
+
       lastProcessedBoundary = boundary;
       windowResults.push({
         boundaryTs: boundaryIso,
@@ -242,7 +202,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       continue;
     }
 
-    // ── 4b. Duplicate guard ───────────────────────────────────────────────
     const alreadyProcessed = await isLedgerDuplicate(boundary);
     if (alreadyProcessed) {
       autoLog.info("DUPLICATE_GUARD_SKIP", "Boundary already processed — skipping", {
@@ -259,7 +218,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       continue;
     }
 
-    // ── 4c. Session / market check ────────────────────────────────────────
     const marketOpen = isMarketHours(boundary);
     const sessionCtx = getSessionContext("09:30", "16:00");
 
@@ -272,9 +230,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       inSessionWindow: sessionCtx.inSessionWindow,
     });
 
-    // If the boundary itself was outside market hours, record it and skip.
-    // (Risk governance inside runAutoScan will also enforce this per-user,
-    //  but catching it here avoids an unnecessary full scan.)
     if (!isMarketHours(boundary)) {
       autoLog.info("SESSION_CHECK", "Boundary is outside market hours — skipping scan", {
         triggerSource,
@@ -305,7 +260,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       continue;
     }
 
-    // ── 4d. Run the full scan for this boundary ───────────────────────────
     autoLog.info("WINDOW_EVALUATION", "Running full scan for boundary", {
       triggerSource,
       utcTime: new Date().toISOString(),
@@ -348,7 +302,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       });
     }
 
-    // ── 4e. Write ledger row ──────────────────────────────────────────────
     await writeLedgerRow({
       boundary_ts: boundaryIso,
       trigger_source: triggerSource,
@@ -362,7 +315,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       error_message: scanError,
     });
 
-    // ── 4f. Advance checkpoint ────────────────────────────────────────────
     await writeCheckpoint(boundary);
     lastProcessedBoundary = boundary;
 
@@ -384,8 +336,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     });
   }
 
-  // If all boundaries were stale/skipped but checkpoint wasn't advanced,
-  // advance it to current so the next run doesn't re-evaluate them.
   if (lastProcessedBoundary && lastProcessedBoundary !== lastCheckpoint) {
     await writeCheckpoint(lastProcessedBoundary);
   }
@@ -416,10 +366,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     windows: windowResults,
   });
 }
-
-// ---------------------------------------------------------------------------
-// Reject non-POST methods
-// ---------------------------------------------------------------------------
 
 export async function GET(): Promise<NextResponse> {
   return NextResponse.json(
